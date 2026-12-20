@@ -115,12 +115,12 @@ class Tour {
 
         compose.onNodeWithTag("mode-video").performClick()
         Thread.sleep(3000); screen("5-video")
-        video("6-back-video", 6)
+        video("6-back-video", 10)
 
         compose.onNodeWithTag("flip").performClick()
         Thread.sleep(4000); screen("7-front-video")
         if (engine.problem == null) {
-            video("8-front-video", 4)
+            video("8-front-video", 6)
             compose.onNodeWithTag("mode-photo").performClick(); Thread.sleep(3000)
             photo("9-front-photo")
             screen("10-front-photo")

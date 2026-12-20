@@ -301,7 +301,7 @@ class CameraEngine(private val context: Context, val view: PreviewView) {
                     recording = null; recordingNow = false
                     if (e.hasError() && e.error != VideoRecordEvent.Finalize.ERROR_SOURCE_INACTIVE) {
                         Log.e(TAG, "video error ${e.error}", e.cause)
-                        if (e.error != VideoRecordEvent.Finalize.ERROR_NO_VALID_DATA) problem = "The video couldn't be saved."
+                        problem = if (e.error == VideoRecordEvent.Finalize.ERROR_NO_VALID_DATA) "The camera hadn't started recording yet. Try a longer video." else "The video couldn't be saved."
                     }
                     val u = e.outputResults.outputUri
                     if (legacyFile != null && legacyFile.length() > 0) work.execute { val c = scan(legacyFile, "video/mp4"); main.execute { last = c; lastIsVideo = true } }
