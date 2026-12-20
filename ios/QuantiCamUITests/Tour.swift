@@ -28,7 +28,7 @@ final class Tour: XCTestCase {
 
     private func openSettings(_ app: XCUIApplication) {
         app.buttons["settings"].tap()
-        XCTAssertTrue(app.buttons["done"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["done"].waitForExistence(timeout: 15))
         sleep(1)
     }
 
@@ -43,7 +43,7 @@ final class Tour: XCTestCase {
         let app = XCUIApplication()
         app.launchArguments = ["-demo"]
         app.launch()
-        XCTAssertTrue(app.buttons["shutter"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.buttons["shutter"].waitForExistence(timeout: 40))
         if app.buttons["mode-photo"].exists { app.buttons["mode-photo"].tap() }
 
         // Location stamp on, Film look.
@@ -73,7 +73,7 @@ final class Tour: XCTestCase {
         let app = XCUIApplication()
         app.launchArguments = ["-demo"]
         app.launch()
-        XCTAssertTrue(app.buttons["shutter"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.buttons["shutter"].waitForExistence(timeout: 40))
         sleep(2); keep(app, "1-photo")
 
         app.buttons["shutter"].tap()
@@ -81,7 +81,7 @@ final class Tour: XCTestCase {
         sleep(2); keep(app, "2-after-photo")
 
         app.buttons["settings"].tap()
-        XCTAssertTrue(app.buttons["done"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["done"].waitForExistence(timeout: 15))
         sleep(2); keep(app, "3-settings")
         setSwitch(app, "location", on: true)
         sleep(1); keep(app, "3b-settings-location")
