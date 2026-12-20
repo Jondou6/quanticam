@@ -29,10 +29,10 @@ import java.io.File
  */
 @RunWith(AndroidJUnit4::class)
 class Tour {
-    @get:Rule val perms: GrantPermissionRule = GrantPermissionRule.grant(
+    @get:Rule(order = 0) val perms: GrantPermissionRule = GrantPermissionRule.grant(
         *listOfNotNull(Manifest.permission.CAMERA, Manifest.permission.RECORD_AUDIO, if (Build.VERSION.SDK_INT < 29) Manifest.permission.WRITE_EXTERNAL_STORAGE else null).toTypedArray(),
     )
-    @get:Rule val compose = createAndroidComposeRule<MainActivity>()
+    @get:Rule(order = 1) val compose = createAndroidComposeRule<MainActivity>()
 
     private val ins = InstrumentationRegistry.getInstrumentation()
     private val ctx = ins.targetContext

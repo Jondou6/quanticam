@@ -68,7 +68,7 @@ jobs:
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back emulated -camera-front emulated
           script: |
             adb logcat -c || true
-            ./gradlew --no-daemon connectedDebugAndroidTest || touch ../failed
+            ./gradlew --no-daemon connectedDebugAndroidTest -Pandroid.injected.androidTest.leaveApksInstalledAfterRun=true || touch ../failed
             mkdir -p ../shots; adb pull /sdcard/Android/data/com.quantisheet.quanticam/files/shots ../shots || true; adb logcat -d > ../shots/logcat.txt || true
             grep -E "QuantiCam|AndroidRuntime|CameraX|OverlayEffect" ../shots/logcat.txt | tail -80 || true
             if [ -f ../failed ]; then exit 1; fi

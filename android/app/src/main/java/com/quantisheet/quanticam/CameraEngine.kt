@@ -98,11 +98,10 @@ class CameraEngine(private val context: Context, val view: PreviewView) {
     @Volatile private var stampTurn = 0
     @Volatile private var front = false
 
-    private val photoEffect = overlay(CameraEffect.PREVIEW)
-    private val videoEffect = overlay(CameraEffect.PREVIEW or CameraEffect.VIDEO_CAPTURE)
-
     /** Each effect gets its own GL thread: two effects sharing one thread fight over the current GL context. */
     private val glThreads = ArrayList<HandlerThread>()
+    private val photoEffect = overlay(CameraEffect.PREVIEW)
+    private val videoEffect = overlay(CameraEffect.PREVIEW or CameraEffect.VIDEO_CAPTURE)
 
     private fun overlay(targets: Int) = OverlayEffect(targets, 0, Handler(HandlerThread("quanticam-stamp-$targets").also { it.start(); glThreads += it }.looper)) { e -> Log.e(TAG, "stamp effect", e); main.execute { problem = "The stamp couldn't be drawn on this camera." } }.apply {
         setOnDrawListener { frame -> drawStamp(frame.overlayCanvas, frame.sensorToBufferTransform, frame.size.width, frame.size.height); true }
