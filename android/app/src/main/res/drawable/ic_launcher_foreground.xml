@@ -1,0 +1,10 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="108dp" android:height="108dp" android:viewportWidth="256" android:viewportHeight="256">
+    <!-- Quanti family tile: the faint guide frame, then a white camera whose lens is the red record dot. -->
+    <group android:scaleX="0.82" android:scaleY="0.82" android:pivotX="128" android:pivotY="128">
+        <path android:strokeColor="#66FFBEB8" android:strokeWidth="3" android:pathData="M52 36h152a16 16 0 0 1 16 16v152a16 16 0 0 1-16 16H52a16 16 0 0 1-16-16V52a16 16 0 0 1 16-16z" />
+        <path android:fillColor="#FFFFFFFF" android:pathData="M70 94h30l11-17h34l11 17h30a20 20 0 0 1 20 20v62a20 20 0 0 1-20 20H70a20 20 0 0 1-20-20v-62a20 20 0 0 1 20-20z" />
+        <path android:strokeColor="#FFD6302A" android:strokeWidth="6" android:pathData="M128 113a32 32 0 1 0 0 64a32 32 0 1 0 0-64z" />
+        <path android:fillColor="#FFD6302A" android:pathData="M128 124a21 21 0 1 0 0 42a21 21 0 1 0 0-42z" />
+        <path android:fillColor="#FFD6302A" android:pathData="M184 109a6 6 0 1 0 0 12a6 6 0 1 0 0-12z" />
+    </group>
+</vector>

@@ -1,0 +1,159 @@
+# Builds QuantiCam for Android and iOS, runs the unit tests, then walks through the app:
+# Android on an Android 8.1 (API 27) and an Android 14 emulator with emulated cameras, taking real stamped photos
+# and videos; iOS on an iPhone and an iPad simulator (no camera there, so a drawn scene stands in).
+# Pictures, photos, video frames and videos are under each run's Artifacts.
+name: Build
+on:
+  push:
+    branches: [main, 'claude/**']
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults: { run: { working-directory: android } }
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
+        with: { distribution: temurin, java-version: '17' }
+      - uses: gradle/actions/setup-gradle@v4
+        # Save the dependency cache from branches too (main has no runs yet), so Maven Central isn't hit every time.
+        with: { cache-read-only: false }
+      - name: Build and unit tests
+        run: ./gradlew --no-daemon testDebugUnitTest assembleDebug assembleDebugAndroidTest
+      - name: A release build without the signing key stops instead of using the debug key
+        run: ./ci/check-release-signing.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: QuantiCam-android-debug
+          path: android/app/build/outputs/apk/debug/*.apk
+      - if: failure()
+        uses: actions/upload-artifact@v4
+        with: { name: android-unit-test-report, path: android/app/build/reports }
+
+  android-tour:
+    needs: android
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: android-8.1, api: 27, arch: x86, profile: pixel_2 }
+          - { name: android-14, api: 34, arch: x86_64, profile: pixel_7 }
+    defaults: { run: { working-directory: android } }
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
+        with: { distribution: temurin, java-version: '17' }
+      - uses: gradle/actions/setup-gradle@v4
+        # Save the dependency cache from branches too (main has no runs yet), so Maven Central isn't hit every time.
+        with: { cache-read-only: false }
+      - name: Allow the emulator to use KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - name: Tour with real photos and videos on the ${{ matrix.name }} emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: ${{ matrix.api }}
+          target: google_apis
+          arch: ${{ matrix.arch }}
+          profile: ${{ matrix.profile }}
+          working-directory: android
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back emulated -camera-front emulated
+          script: |
+            adb logcat -c || true
+            (for i in $(seq 1 200); do adb emu geo fix -122.0840 37.4220 >/dev/null 2>&1; sleep 3; done) &
+            ./gradlew --no-daemon connectedDebugAndroidTest -Pandroid.injected.androidTest.leaveApksInstalledAfterRun=true || touch ../failed
+            mkdir -p ../shots; adb pull /sdcard/Android/data/com.quantisheet.quanticam/files/shots ../shots || true; adb logcat -d > ../shots/logcat.txt || true
+            grep -E "QuantiCam|AndroidRuntime|CameraX|OverlayEffect" ../shots/logcat.txt | tail -80 || true
+            if [ -f ../failed ]; then exit 1; fi
+      - name: Keep the pictures on the shots-${{ matrix.name }} branch
+        if: always() && github.event_name != 'pull_request'
+        working-directory: shots
+        run: |
+          git init -q -b "shots-${{ matrix.name }}" && git add -A
+          git -c user.name="QuantiCam CI" -c user.email="ci@users.noreply.github.com" commit -qm "Pictures from run ${{ github.run_id }} (${{ github.sha }})"
+          git push -fq "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}" "HEAD:shots-${{ matrix.name }}"
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: QuantiCam-${{ matrix.name }}-tour
+          path: |
+            shots
+            android/app/build/reports/androidTests
+            android/app/build/outputs/androidTest-results
+
+  ios:
+    runs-on: macos-15
+    permissions:
+      contents: write
+    timeout-minutes: 45
+    defaults: { run: { working-directory: ios } }
+    steps:
+      - uses: actions/checkout@v5
+      - name: Make the Xcode project
+        run: brew install xcodegen >/dev/null && xcodegen generate
+      - name: Build for iPhone and iPad (unsigned)
+        run: xcodebuild -project QuantiCam.xcodeproj -scheme QuantiCam -sdk iphoneos -configuration Release CODE_SIGNING_ALLOWED=NO build | tail -30
+      - name: Unit tests and the tour on an iPhone and an iPad simulator
+        run: |
+          phone=$(xcrun simctl list devices available -j | python3 -c "import json,sys; d=json.load(sys.stdin)['devices']; print(next(x['name'] for k in sorted(d, reverse=True) if 'iOS' in k for x in d[k] if x['name'].startswith('iPhone') and 'Pro Max' in x['name']))")
+          pad=$(xcrun simctl list devices available -j | python3 -c "import json,sys; d=json.load(sys.stdin)['devices']; print(next(x['name'] for k in sorted(d, reverse=True) if 'iOS' in k for x in d[k] if x['name'].startswith('iPad Pro')))")
+          echo "iPhone: $phone, iPad: $pad"
+          # A clean status bar (9:41, full signal and battery) for the App Store pictures.
+          for d in "$phone" "$pad"; do
+            xcrun simctl boot "$d" || true
+            xcrun simctl bootstatus "$d" -b >/dev/null || true
+            xcrun simctl status_bar "$d" override --time "9:41" --dataNetwork wifi --wifiMode active --wifiBars 3 \
+              --cellularMode active --cellularBars 4 --operatorName "" --batteryState charged --batteryLevel 100 || true
+          done
+          ok=0
+          set -o pipefail
+          xcodebuild -project QuantiCam.xcodeproj -scheme QuantiCam -destination "platform=iOS Simulator,name=$phone" -resultBundlePath ../phone.xcresult test | tail -40 || ok=1
+          xcodebuild -project QuantiCam.xcodeproj -scheme QuantiCam -destination "platform=iOS Simulator,name=$pad" -only-testing:QuantiCamUITests -resultBundlePath ../pad.xcresult test | tail -40 || ok=1
+          exit $ok
+      - name: Pictures of each screen
+        if: always()
+        run: |
+          mkdir -p ../shots/iphone ../shots/ipad
+          xcrun xcresulttool export attachments --path ../phone.xcresult --output-path ../shots/iphone || true
+          xcrun xcresulttool export attachments --path ../pad.xcresult --output-path ../shots/ipad || true
+          # App Store pictures with plain names: store/iphone/1-photo.png and so on.
+          python3 - <<'PY'
+          import json, os, shutil
+          for dev in ("iphone", "ipad"):
+              root = f"../shots/{dev}"
+              try: m = json.load(open(f"{root}/manifest.json"))
+              except Exception: continue
+              os.makedirs(f"../shots/store/{dev}", exist_ok=True)
+              for t in m:
+                  for a in t.get("attachments", []):
+                      name = a.get("suggestedHumanReadableName", "").split("_")[0]
+                      if name.startswith("store-"):
+                          shutil.copy(f"{root}/{a['exportedFileName']}", f"../shots/store/{dev}/{name[6:]}.png")
+          PY
+          ls -R ../shots | head -60
+      - name: Keep the pictures on the shots-ios branch
+        if: always() && github.event_name != 'pull_request'
+        working-directory: shots
+        run: |
+          git init -q -b "shots-ios" && git add -A
+          git -c user.name="QuantiCam CI" -c user.email="ci@users.noreply.github.com" commit -qm "Pictures from run ${{ github.run_id }} (${{ github.sha }})"
+          git push -fq "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}" "HEAD:shots-ios"
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: QuantiCam-ios-tour
+          path: shots
