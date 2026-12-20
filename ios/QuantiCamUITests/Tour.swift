@@ -16,6 +16,28 @@ final class Tour: XCTestCase {
         if isOn != on { s.tap() }
     }
 
+    /// Closes Settings, scrolling back up to its Done button first (on iPhone a swipe at the top may close the sheet itself).
+    private func closeSettings(_ app: XCUIApplication) {
+        for _ in 0..<4 {
+            let done = app.buttons["done"]
+            if !done.exists { return }
+            if done.isHittable { done.tap(); sleep(1); return }
+            app.swipeDown(); sleep(1)
+        }
+    }
+
+    private func openSettings(_ app: XCUIApplication) {
+        app.buttons["settings"].tap()
+        XCTAssertTrue(app.buttons["done"].waitForExistence(timeout: 5))
+        sleep(1)
+    }
+
+    private func chooseLook(_ app: XCUIApplication, _ look: String) {
+        app.swipeUp(); sleep(1)
+        let tile = app.buttons["look-\(look)"]
+        if tile.waitForExistence(timeout: 3) { tile.tap() }
+    }
+
     /// Clean pictures for the App Store (6.9" iPhone 1320x2868, 13" iPad 2064x2752), named store-1 to store-5.
     func testStoreShots() {
         let app = XCUIApplication()
@@ -25,17 +47,13 @@ final class Tour: XCTestCase {
         if app.buttons["mode-photo"].exists { app.buttons["mode-photo"].tap() }
 
         // Location stamp on, Film look.
-        app.buttons["settings"].tap()
-        XCTAssertTrue(app.buttons["done"].waitForExistence(timeout: 5))
+        openSettings(app)
         setSwitch(app, "stamp-on", on: true)
         setSwitch(app, "location", on: true)
-        app.swipeUp(); sleep(1)
-        if app.buttons["look-film"].waitForExistence(timeout: 3) { app.buttons["look-film"].tap() }
-        app.swipeDown(); app.swipeDown(); sleep(1)
         sleep(1); keep(app, "store-3-settings")
-        app.swipeUp(); sleep(1); keep(app, "store-4-looks")
-        app.swipeDown(); app.swipeDown(); sleep(1)
-        app.buttons["done"].tap(); sleep(1)
+        chooseLook(app, "film")
+        sleep(1); keep(app, "store-4-looks")
+        closeSettings(app)
 
         app.buttons["shutter"].tap()
         XCTAssertTrue(app.buttons["thumb"].waitForExistence(timeout: 5))
@@ -45,21 +63,10 @@ final class Tour: XCTestCase {
         sleep(2); keep(app, "store-2-video")
 
         // The Plate look, then back to Film.
-        app.buttons["settings"].tap()
-        XCTAssertTrue(app.buttons["done"].waitForExistence(timeout: 5))
-        app.swipeUp(); sleep(1)
-        if app.buttons["look-plate"].waitForExistence(timeout: 3) { app.buttons["look-plate"].tap() }
-        app.swipeDown(); app.swipeDown(); sleep(1)
-        app.buttons["done"].tap(); sleep(1)
+        openSettings(app); chooseLook(app, "plate"); closeSettings(app)
         app.buttons["mode-photo"].tap()
         sleep(2); keep(app, "store-5-plate")
-
-        app.buttons["settings"].tap()
-        XCTAssertTrue(app.buttons["done"].waitForExistence(timeout: 5))
-        app.swipeUp(); sleep(1)
-        if app.buttons["look-film"].waitForExistence(timeout: 3) { app.buttons["look-film"].tap() }
-        app.swipeDown(); app.swipeDown(); sleep(1)
-        app.buttons["done"].tap()
+        openSettings(app); chooseLook(app, "film"); closeSettings(app)
     }
 
     func testTour() {

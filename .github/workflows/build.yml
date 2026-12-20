@@ -116,6 +116,7 @@ jobs:
               --cellularMode active --cellularBars 4 --operatorName "" --batteryState charged --batteryLevel 100 || true
           done
           ok=0
+          set -o pipefail
           xcodebuild -project QuantiCam.xcodeproj -scheme QuantiCam -destination "platform=iOS Simulator,name=$phone" -resultBundlePath ../phone.xcresult test | tail -40 || ok=1
           xcodebuild -project QuantiCam.xcodeproj -scheme QuantiCam -destination "platform=iOS Simulator,name=$pad" -only-testing:QuantiCamUITests -resultBundlePath ../pad.xcresult test | tail -40 || ok=1
           exit $ok
