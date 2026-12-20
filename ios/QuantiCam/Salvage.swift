@@ -16,6 +16,24 @@ enum Salvage {
         dir.appendingPathComponent("QuantiCam \(CameraModel.name.string(from: began)).mov")
     }
 
+    /// Where a recording Photos refused is kept until it can be saved. Unlike the temporary folder, iOS doesn't clear it.
+    static var keptFolder: URL {
+        let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+        return base.appendingPathComponent("Not yet in Photos", isDirectory: true)
+    }
+
+    static let keptMessage = "Photos didn't accept the video, so QuantiCam is keeping it. Allow QuantiCam to add to Photos in Settings and it will be saved the next time you open the app."
+
+    /// Keeps a recording that couldn't be added to Photos, so it is tried again at the next launch. Returns where it is now.
+    @discardableResult
+    static func keep(_ url: URL, in dir: URL = keptFolder) -> URL {
+        guard url.deletingLastPathComponent().standardizedFileURL.path != dir.standardizedFileURL.path else { return url }
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let dest = dir.appendingPathComponent(url.lastPathComponent)
+        if FileManager.default.fileExists(atPath: dest.path) { try? FileManager.default.removeItem(at: dest) }
+        return (try? FileManager.default.moveItem(at: url, to: dest)) != nil ? dest : url
+    }
+
     /// Recordings an earlier run left behind, because it was closed or crashed before it could save them.
     static func leftovers(in dir: URL = folder, except current: URL? = nil) -> [URL] {
         let items = (try? FileManager.default.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil)) ?? []

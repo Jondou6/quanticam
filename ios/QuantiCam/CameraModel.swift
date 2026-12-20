@@ -298,9 +298,16 @@ final class CameraModel: NSObject, ObservableObject {
                         if cutOff || !complete { self.problem = "The recording was cut off. The video up to then is saved to Photos." }
                     }
                     Library.save(video: file) { saved in
-                        try? FileManager.default.removeItem(at: file)
-                        if file != url { try? FileManager.default.removeItem(at: url) }
-                        if !saved { DispatchQueue.main.async { self.problem = "Allow QuantiCam to add to Photos in Settings." } }
+                        if saved {
+                            try? FileManager.default.removeItem(at: file)
+                            if file != url { try? FileManager.default.removeItem(at: url) }
+                        } else {
+                            // Photos refused it (adding to Photos is turned off): keep the recording, as the crash
+                            // recovery does, and save it at the next launch.
+                            if file != url { try? FileManager.default.removeItem(at: file) }
+                            _ = Salvage.keep(url)
+                            DispatchQueue.main.async { self.problem = Salvage.keptMessage }
+                        }
                         finish()
                     }
                 }
@@ -311,17 +318,18 @@ final class CameraModel: NSObject, ObservableObject {
     /// Saves recordings an earlier run couldn't (it was closed or crashed while recording), then removes them.
     private func rescueLeftovers() {
         let current = media.sync { fileURL }
-        let files = Salvage.leftovers(except: current)
+        let files = Salvage.leftovers(except: current) + Salvage.leftovers(in: Salvage.keptFolder)
         guard !files.isEmpty else { return }
         Task.detached(priority: .utility) {
-            var rescued = 0
+            var rescued = 0, refused = 0
             for url in files {
                 guard let out = await Salvage.rescue(url) else { try? FileManager.default.removeItem(at: url); continue }
                 let saved = await withCheckedContinuation { (c: CheckedContinuation<Bool, Never>) in Library.save(video: out) { c.resume(returning: $0) } }
                 try? FileManager.default.removeItem(at: out)
                 // Keep the original when Photos refused it, so it can be tried again next time.
-                if saved { try? FileManager.default.removeItem(at: url); rescued += 1 }
+                if saved { try? FileManager.default.removeItem(at: url); rescued += 1 } else { _ = Salvage.keep(url); refused += 1 }
             }
+            if refused > 0 { let m = Salvage.keptMessage; await MainActor.run { self.problem = m } }
             if rescued > 0 {
                 let n = rescued
                 await MainActor.run { self.problem = n == 1 ? "A video that was cut off last time is saved to Photos." : "\(n) videos that were cut off last time are saved to Photos." }

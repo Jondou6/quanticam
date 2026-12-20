@@ -103,6 +103,20 @@ final class SalvageTests: XCTestCase {
         XCTAssertEqual(Salvage.leftovers(in: dir).count, 0)
     }
 
+    /// A recording Photos refused is kept, not deleted, and is found again at the next launch.
+    func testRefusedRecordingIsKeptForTheNextLaunch() throws {
+        let tmp = dir.appendingPathComponent("tmp"), kept = dir.appendingPathComponent("Not yet in Photos")
+        try FileManager.default.createDirectory(at: tmp, withIntermediateDirectories: true)
+        let url = Salvage.recordingURL(began: Date(timeIntervalSince1970: 1_797_000_000), in: tmp)
+        try Data(repeating: 1, count: 1000).write(to: url)
+        let moved = Salvage.keep(url, in: kept)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: moved.path), "the recording must still exist")
+        XCTAssertEqual(try Data(contentsOf: moved).count, 1000)
+        XCTAssertEqual(Salvage.leftovers(in: kept).map(\.lastPathComponent), [url.lastPathComponent])
+        XCTAssertEqual(Salvage.keep(moved, in: kept), moved, "keeping an already kept recording leaves it where it is")
+        XCTAssertTrue(FileManager.default.fileExists(atPath: moved.path))
+    }
+
     func testOnceRunsOnlyOnce() {
         let once = Once(); var n = 0
         DispatchQueue.concurrentPerform(iterations: 50) { _ in once.run { n += 1 } }

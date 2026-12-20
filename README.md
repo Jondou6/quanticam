@@ -17,7 +17,8 @@ A camera for iPhone, iPad and Android that puts the date and time on photos and 
   is composited with Core Image; files are QuickTime movies written in one-second fragments, so a cut-off recording still plays.
   A recording that is cut off (the app goes to the background, a call comes in, the camera fails, or the app is closed)
   is still saved to Photos when it has usable video, and the app says so. If the app was killed mid-recording, the next
-  launch saves what reached the disk.
+  launch saves what reached the disk. A recording Photos refuses (adding to Photos is off) is never deleted: it is kept
+  and saved at the next launch.
   The Xcode project is generated from `ios/project.yml` with XcodeGen.
 
 ## Building
@@ -37,9 +38,10 @@ missing; it never falls back to the debug key on its own. For a local test build
 `./gradlew assembleRelease -PallowDebugSignedRelease=true` signs with the debug key and adds `-DEBUG-SIGNED` to the version
 name. Don't publish that APK. `android/ci/check-release-signing.sh` tests all of this and runs in CI.
 
-### Not yet tested on a real phone
+### Testing on real phones
 
-So far QuantiCam has only run on emulators and simulators in CI. It hasn't been tried on a real iPhone, iPad or Android phone.
+Jon tested QuantiCam on his iPhone on December 20, 2026 and it worked. Saving a cut-off recording hasn't been checked on a
+real phone yet (only by the unit tests on the simulator), and neither has the Android app.
 
 ## TestFlight
 
