@@ -40,3 +40,14 @@ name. Don't publish that APK. `android/ci/check-release-signing.sh` tests all of
 ### Not yet tested on a real phone
 
 So far QuantiCam has only run on emulators and simulators in CI. It hasn't been tried on a real iPhone, iPad or Android phone.
+
+## TestFlight
+
+`.github/workflows/ios-testflight.yml` archives the iPhone/iPad app, signs it and uploads it to TestFlight. It needs:
+
+1. The QuantiCam app record in App Store Connect (bundle ID `com.quantisheet.quanticam`, already registered).
+2. Four repository secrets, the same values the Quanticast repo uses: `APPLE_TEAM_ID`, `ASC_KEY_ID`, `ASC_ISSUER_ID`,
+   `ASC_KEY_P8`.
+
+Run it from the Actions tab ("QuantiCam to TestFlight"), by pushing an `ios-v*` tag, or by changing `.github/run/ios`
+on a `claude/` branch.
