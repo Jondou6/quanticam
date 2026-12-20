@@ -72,11 +72,22 @@ class Tour {
 
     private fun video(tag: String, seconds: Long) {
         val before = engine.last
-        compose.onNodeWithTag("shutter").performClick()
-        compose.waitUntil(10_000) { engine.recordingNow }
-        Thread.sleep(seconds * 1000 / 2); screen("$tag-recording"); Thread.sleep(seconds * 1000 / 2)
-        compose.onNodeWithTag("shutter").performClick()
-        compose.waitUntil(30_000) { !engine.recordingNow && engine.last != before && engine.lastIsVideo }
+        // The Android 8.1 emulator's software encoder sometimes delivers no frames at all ("video error 8");
+        // there one more try is allowed. Newer systems get one try.
+        val tries = if (android.os.Build.VERSION.SDK_INT < 29) 2 else 1
+        for (attempt in 1..tries) {
+            compose.onNodeWithTag("shutter").performClick()
+            compose.waitUntil(10_000) { engine.recordingNow }
+            Thread.sleep(seconds * 1000 / 2); screen("$tag-recording"); Thread.sleep(seconds * 1000 / 2)
+            compose.onNodeWithTag("shutter").performClick()
+            val saved = runCatching {
+                compose.waitUntil(30_000) { !engine.recordingNow && engine.last != before && engine.lastIsVideo }
+            }.isSuccess
+            if (saved) break
+            Log.w("QuantiCamTest", "$tag: no video saved on try $attempt")
+            if (attempt == tries) throw AssertionError("$tag: no video was saved")
+            Thread.sleep(2000)
+        }
         val f = copy(engine.last!!, "$tag.mp4")
         val m = MediaMetadataRetriever().apply { setDataSource(f.path) }
         val ms = m.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLong() ?: 0
