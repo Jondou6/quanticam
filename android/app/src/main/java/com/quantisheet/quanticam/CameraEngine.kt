@@ -97,6 +97,7 @@ class CameraEngine(private val context: Context, val view: PreviewView) {
         private set
     @Volatile private var stampTurn = 0
     @Volatile private var front = false
+    @Volatile private var videoMode = false
 
     /** Each effect gets its own GL thread: two effects sharing one thread fight over the current GL context. */
     private val glThreads = ArrayList<HandlerThread>()
@@ -119,7 +120,13 @@ class CameraEngine(private val context: Context, val view: PreviewView) {
         if (now / 1000 != lineSecond || s != lineStamp) { lineSecond = now / 1000; lineStamp = s; lineCache = s.lines(Date(now)) }
         val (m, uw, uh) = uprightToBuffer(sensorToBuffer, stampTurn, front && MIRROR_FRONT_TEXT, bw.toFloat(), bh.toFloat())
         c.save(); c.setMatrix(m)
-        StampPainter.draw(c, uw, uh, lineCache, s)
+        // The shared camera stream can be wider than what is saved (the video or photo is a centred crop of it),
+        // so draw within the saved shape: 16:9 for video, 4:3 for photos.
+        val ratio = if (videoMode) 16f / 9f else 4f / 3f
+        var cw = uw; var ch = uh
+        if (uh >= uw) { if (uh / uw > ratio) ch = uw * ratio else cw = uh / ratio } else { if (uw / uh > ratio) cw = uh * ratio else ch = uw / ratio }
+        c.translate((uw - cw) / 2f, (uh - ch) / 2f)
+        StampPainter.draw(c, cw, ch, lineCache, s)
         c.restore()
     }
 
@@ -138,6 +145,7 @@ class CameraEngine(private val context: Context, val view: PreviewView) {
         if (recording != null) return
         front = Prefs.front
         val video = Prefs.mode == Mode.Video
+        videoMode = video
         val ratio = ResolutionSelector.Builder().setAspectRatioStrategy(if (video) AspectRatioStrategy.RATIO_16_9_FALLBACK_AUTO_STRATEGY else AspectRatioStrategy.RATIO_4_3_FALLBACK_AUTO_STRATEGY).build()
         val preview = Preview.Builder().setResolutionSelector(ratio).build().also { it.setSurfaceProvider(view.surfaceProvider) }
         val group = UseCaseGroup.Builder().addUseCase(preview)
