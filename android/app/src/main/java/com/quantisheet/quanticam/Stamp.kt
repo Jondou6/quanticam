@@ -83,7 +83,7 @@ object StampPainter {
     fun draw(c: Canvas, w: Float, h: Float, lines: List<String>, s: Stamp, scale: Float = 1f) {
         if (lines.isEmpty()) return
         val short = minOf(w, h)
-        val fs = short * s.size.share * scale
+        var fs = short * s.size.share * scale
         val margin = short * 0.045f
         text.typeface = typeface; text.textSize = fs; text.fontFeatureSettings = "tnum"; text.letterSpacing = if (s.look == Look.Film) 0.06f else 0.01f
         text.clearShadowLayer()
@@ -92,6 +92,11 @@ object StampPainter {
             Look.Clean -> { text.color = 0xFFFFFFFF.toInt(); text.setShadowLayer(fs * 0.22f, 0f, fs * 0.06f, 0x99000000.toInt()) }
             Look.Plate -> text.color = 0xFFFFFFFF.toInt()
         }
+        // A long line (a street address) shrinks the whole stamp so it fits inside the margins.
+        val padGuess = if (s.look == Look.Plate) fs * 0.55f else 0f
+        val room = w - 2 * margin - 2 * padGuess
+        val widest = lines.maxOf { text.measureText(it) }
+        if (widest > room && widest > 0f) { fs *= room / widest; text.textSize = fs }
         val lineH = fs * 1.3f
         val fm = text.fontMetrics
         val widths = lines.map { text.measureText(it) }

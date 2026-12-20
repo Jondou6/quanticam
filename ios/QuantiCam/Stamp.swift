@@ -90,12 +90,18 @@ enum StampPainter {
     static func draw(in ctx: CGContext, size: CGSize, lines: [String], stamp s: Stamp, scale: CGFloat = 1) {
         guard !lines.isEmpty else { return }
         let short = min(size.width, size.height)
-        let fs = short * s.size.share * scale
+        var fs = short * s.size.share * scale
         let margin = short * 0.045
-        let font = UIFont.monospacedDigitSystemFont(ofSize: fs, weight: .semibold)
         let color: UIColor = s.look == .film ? amber : .white
-        let attrs: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: color, .kern: fs * (s.look == .film ? 0.06 : 0.01)]
-        let strings = lines.map { NSAttributedString(string: $0, attributes: attrs) }
+        func attrs(_ fs: CGFloat) -> [NSAttributedString.Key: Any] {
+            [.font: UIFont.monospacedDigitSystemFont(ofSize: fs, weight: .semibold), .foregroundColor: color, .kern: fs * (s.look == .film ? 0.06 : 0.01)]
+        }
+        // A long line (a street address) shrinks the whole stamp so it fits inside the margins.
+        let room = size.width - 2 * margin - (s.look == .plate ? fs * 1.1 : 0)
+        let widest = lines.map { NSAttributedString(string: $0, attributes: attrs(fs)).size().width }.max() ?? 0
+        if widest > room && widest > 0 { fs *= room / widest }
+        let font = UIFont.monospacedDigitSystemFont(ofSize: fs, weight: .semibold)
+        let strings = lines.map { NSAttributedString(string: $0, attributes: attrs(fs)) }
         let widths = strings.map { ceil($0.size().width) }
         let blockW = widths.max() ?? 0
         let lineH = fs * 1.3
