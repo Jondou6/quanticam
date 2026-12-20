@@ -144,7 +144,7 @@ fun CameraScreen(engine: CameraEngine, turn: Float, micAllowed: Boolean, askMic:
                 }
             }
         }
-        if (settings) SettingsSheet(onClose = { settings = false; engine.bind() })
+        SettingsSheet(settings, onClose = { settings = false; engine.bind() })
     }
 }
 

@@ -9,7 +9,6 @@ import android.media.MediaMetadataRetriever
 import android.net.Uri
 import android.os.Build
 import android.util.Log
-import android.view.KeyEvent
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
@@ -106,7 +105,7 @@ class Tour {
 
         compose.onNodeWithTag("settings").performClick()
         Thread.sleep(1500); screen("4-settings")
-        ins.sendKeyDownUpSync(KeyEvent.KEYCODE_BACK); Thread.sleep(1000)
+        compose.onNodeWithTag("done").performClick(); Thread.sleep(1500)
 
         compose.onNodeWithTag("mode-video").performClick()
         Thread.sleep(3000); screen("5-video")

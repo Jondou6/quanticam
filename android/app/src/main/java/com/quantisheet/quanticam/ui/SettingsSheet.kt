@@ -1,6 +1,15 @@
 package com.quantisheet.quanticam.ui
 
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -25,11 +34,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -62,21 +68,40 @@ import com.quantisheet.quanticam.StampPainter
 import kotlinx.coroutines.delay
 import java.util.Date
 
-@OptIn(ExperimentalMaterial3Api::class)
+/** A sheet that slides up over the camera. Drawn in the same window, so Back and tests reach it directly. */
 @Composable
-fun SettingsSheet(onClose: () -> Unit) {
-    val state = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    ModalBottomSheet(
-        onDismissRequest = onClose, sheetState = state, containerColor = P.card, scrimColor = Color.Black.copy(alpha = 0.55f),
-        shape = RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp),
-        dragHandle = { Box(Modifier.padding(top = 10.dp, bottom = 4.dp).size(36.dp, 5.dp).clip(CircleShape).background(P.faint)) },
-    ) {
+fun SettingsSheet(open: Boolean, onClose: () -> Unit) {
+    BackHandler(open, onClose)
+    Box(Modifier.fillMaxSize()) {
+        AnimatedVisibility(open, enter = fadeIn(), exit = fadeOut()) {
+            Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.55f)).clickable(remember { MutableInteractionSource() }, null, onClick = onClose))
+        }
+        AnimatedVisibility(
+            open, Modifier.align(Alignment.BottomCenter),
+            enter = slideInVertically(tween(320)) { it }, exit = slideOutVertically(tween(260)) { it },
+        ) {
+            val shape = RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp)
+            Column(
+                Modifier.statusBarsPadding().padding(top = 24.dp).fillMaxSize().clip(shape).background(P.card).border(BorderStroke(0.75.dp, P.hairline), shape)
+                    .clickable(remember { MutableInteractionSource() }, null) {},
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Box(Modifier.padding(top = 10.dp, bottom = 4.dp).size(36.dp, 5.dp).clip(CircleShape).background(P.faint))
+                SettingsBody(onClose)
+            }
+        }
+    }
+}
+
+@Composable
+private fun SettingsBody(onClose: () -> Unit) {
+    run {
         val s = Prefs.stamp
         fun set(f: (Stamp) -> Stamp) = Prefs.stamp(f(Prefs.stamp))
         Column(Modifier.testTag("settings-sheet").fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 18.dp).navigationBarsPadding().padding(bottom = 24.dp)) {
             Row(Modifier.fillMaxWidth().padding(top = 6.dp, bottom = 14.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text("Settings", style = Type.title, color = P.ink, modifier = Modifier.weight(1f))
-                Box(Modifier.size(32.dp).clip(CircleShape).background(P.fill).clickable(role = Role.Button, onClick = onClose).semantics { contentDescription = "Done" }, contentAlignment = Alignment.Center) {
+                Box(Modifier.testTag("done").size(32.dp).clip(CircleShape).background(P.fill).clickable(role = Role.Button, onClick = onClose).semantics { contentDescription = "Done" }, contentAlignment = Alignment.Center) {
                     Icon(Glyph.Close, null, Modifier.size(16.dp), tint = P.soft)
                 }
             }
