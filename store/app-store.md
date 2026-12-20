@@ -60,7 +60,7 @@ PRIVATE BY DESIGN
 
 QuantiCam is part of the Quanti suite, with QuantiSheet, QuantiClip and QuantiLink.
 
-## What's New (version 0.1)
+## What's New (version 1.0)
 
 The first release of QuantiCam.
 
