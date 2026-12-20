@@ -26,6 +26,8 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
       - name: Build and unit tests
         run: ./gradlew --no-daemon testDebugUnitTest assembleDebug assembleDebugAndroidTest
+      - name: A release build without the signing key stops instead of using the debug key
+        run: ./ci/check-release-signing.sh
       - uses: actions/upload-artifact@v4
         with:
           name: QuantiCam-android-debug

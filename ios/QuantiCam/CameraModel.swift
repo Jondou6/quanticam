@@ -10,7 +10,9 @@ import UniformTypeIdentifiers
 ///
 /// Videos are written frame by frame with AVAssetWriter, so the stamp is composited onto every frame on the GPU
 /// (Core Image) before it is encoded. Files are QuickTime movies written in one-second fragments, so a recording
-/// cut off by a crash or a dead battery still plays up to the last second. Photos are stamped at full resolution.
+/// cut off by a crash or a dead battery still plays up to the last second. A recording that is cut off (the app goes to
+/// the background, a call comes in, the camera fails, or the app is closed) is still saved to Photos when it holds usable
+/// video; see `Salvage`. Photos are stamped at full resolution.
 final class CameraModel: NSObject, ObservableObject {
     let session = AVCaptureSession()
     let previewLayer: AVCaptureVideoPreviewLayer
@@ -49,6 +51,7 @@ final class CameraModel: NSObject, ObservableObject {
     private var wantStart = false
     private var wantPortrait = true
     private var started = false
+    private var failNoted = false
     private var fileURL: URL?
     private let ci = CIContext(options: [.cacheIntermediates: false])
     private var stampKey = ""
@@ -61,6 +64,22 @@ final class CameraModel: NSObject, ObservableObject {
         previewLayer = AVCaptureVideoPreviewLayer(session: session)
         previewLayer.videoGravity = .resizeAspectFill
         super.init()
+        let center = NotificationCenter.default
+        // A call, FaceTime, Siri or another app taking the camera, or the camera failing, ends the recording and saves it.
+        for name in [AVCaptureSession.wasInterruptedNotification, AVCaptureSession.runtimeErrorNotification] {
+            center.addObserver(forName: name, object: session, queue: .main) { [weak self] _ in
+                guard let self, self.recording else { return }
+                self.stopVideo(cutOff: true)
+            }
+        }
+        // Being closed from the screen: iOS allows a few seconds, enough to finish the file and add it to Photos.
+        // If it is killed outright, the next launch saves what reached the disk (`rescueLeftovers`).
+        center.addObserver(forName: UIApplication.willTerminateNotification, object: nil, queue: .main) { [weak self] _ in
+            guard let self, self.recording else { return }
+            let wait = DispatchSemaphore(value: 0)
+            self.stopVideo(cutOff: true) { wait.signal() }
+            _ = wait.wait(timeout: .now() + 4)
+        }
     }
 
     /// The drawn scene stands in for the camera with `-demo` (UI tests, store pictures) and while unit tests host the app,
@@ -74,6 +93,7 @@ final class CameraModel: NSObject, ObservableObject {
 
     func start() {
         if isDemo { available = false; return }
+        rescueLeftovers()
         AVCaptureDevice.requestAccess(for: .video) { ok in
             guard ok else { DispatchQueue.main.async { self.available = false; self.problem = "Allow the camera in Settings to use QuantiCam." }; return }
             AVCaptureDevice.requestAccess(for: .audio) { _ in self.queue.async { self.configure() } }
@@ -227,27 +247,84 @@ final class CameraModel: NSObject, ObservableObject {
             turnVideo(angle)
             media.async { [self] in
                 wantPortrait = angle == 90 || angle == 270
-                fileURL = FileManager.default.temporaryDirectory.appendingPathComponent("QuantiCam \(Self.name.string(from: began)).mov")
-                started = false; wantStart = true
+                fileURL = Salvage.recordingURL(began: began)
+                started = false; failNoted = false; wantStart = true
             }
         }
     }
 
-    func stopVideo() {
+    /// Ends the recording and saves it to Photos. `cutOff` is true when the recording was ended for the user
+    /// (background, call, camera failure, the app closing) rather than by the stop button. Even when the file couldn't be
+    /// finished, the part of it that reached the disk is saved if it holds usable video. `done` is called, on any thread,
+    /// once the video is saved or given up on.
+    func stopVideo(cutOff: Bool = false, done: (() -> Void)? = nil) {
         timer?.invalidate(); timer = nil
+        // Keep running long enough to finish the file and add it to Photos, even when the app is leaving the screen.
+        var task = UIBackgroundTaskIdentifier.invalid
+        let once = Once()
+        let finish = {
+            once.run {
+                done?()
+                DispatchQueue.main.async { if task != .invalid { UIApplication.shared.endBackgroundTask(task); task = .invalid } }
+            }
+        }
+        task = UIApplication.shared.beginBackgroundTask(withName: "Save the video") { finish() }
         media.async { [self] in
             wantStart = false
-            guard let w = writer, let url = fileURL else { DispatchQueue.main.async { self.recording = false }; return }
-            writer = nil
-            videoIn?.markAsFinished(); audioIn?.markAsFinished()
-            w.finishWriting {
-                let ok = w.status == .completed
-                let thumb = ok ? Self.frame(of: url) : nil
-                if ok { Library.save(video: url) { saved in try? FileManager.default.removeItem(at: url); if !saved { DispatchQueue.main.async { self.problem = "Allow QuantiCam to add to Photos in Settings." } } } }
-                DispatchQueue.main.async {
-                    self.recording = false
-                    if ok { self.lastThumb = thumb; self.lastIsVideo = true } else { self.problem = "The video couldn't be saved." }
+            guard let w = writer, let url = fileURL else { DispatchQueue.main.async { self.recording = false }; finish(); return }
+            let inputs = [videoIn, audioIn].compactMap { $0 }
+            writer = nil; started = false; audioIn = nil
+            let close: (@escaping () -> Void) -> Void = { next in
+                if w.status == .writing { inputs.forEach { $0.markAsFinished() }; w.finishWriting(completionHandler: next) } else { next() }
+            }
+            close {
+                Task {
+                    let complete = w.status == .completed
+                    // A file that couldn't be finished (the writer failed, or the app was suspended mid-write) is rescued.
+                    let file = complete ? url : await Salvage.rescue(url)
+                    guard let file else {
+                        try? FileManager.default.removeItem(at: url)
+                        DispatchQueue.main.async {
+                            self.recording = false
+                            self.problem = cutOff ? "The recording was cut off before any video was saved." : "The video couldn't be saved."
+                        }
+                        finish()
+                        return
+                    }
+                    let thumb = Self.frame(of: file)
+                    DispatchQueue.main.async {
+                        self.recording = false
+                        self.lastThumb = thumb; self.lastIsVideo = true
+                        if cutOff || !complete { self.problem = "The recording was cut off. The video up to then is saved to Photos." }
+                    }
+                    Library.save(video: file) { saved in
+                        try? FileManager.default.removeItem(at: file)
+                        if file != url { try? FileManager.default.removeItem(at: url) }
+                        if !saved { DispatchQueue.main.async { self.problem = "Allow QuantiCam to add to Photos in Settings." } }
+                        finish()
+                    }
                 }
+            }
+        }
+    }
+
+    /// Saves recordings an earlier run couldn't (it was closed or crashed while recording), then removes them.
+    private func rescueLeftovers() {
+        let current = media.sync { fileURL }
+        let files = Salvage.leftovers(except: current)
+        guard !files.isEmpty else { return }
+        Task.detached(priority: .utility) {
+            var rescued = 0
+            for url in files {
+                guard let out = await Salvage.rescue(url) else { try? FileManager.default.removeItem(at: url); continue }
+                let saved = await withCheckedContinuation { (c: CheckedContinuation<Bool, Never>) in Library.save(video: out) { c.resume(returning: $0) } }
+                try? FileManager.default.removeItem(at: out)
+                // Keep the original when Photos refused it, so it can be tried again next time.
+                if saved { try? FileManager.default.removeItem(at: url); rescued += 1 }
+            }
+            if rescued > 0 {
+                let n = rescued
+                await MainActor.run { self.problem = n == 1 ? "A video that was cut off last time is saved to Photos." : "\(n) videos that were cut off last time are saved to Photos." }
             }
         }
     }
@@ -338,6 +415,11 @@ extension CameraModel: AVCaptureVideoDataOutputSampleBufferDelegate, AVCaptureAu
             guard (h > w) == wantPortrait || w == h else { return }
             wantStart = false
             if !makeWriter(width: w, height: h) { DispatchQueue.main.async { self.problem = "The video couldn't start."; self.stopVideo() }; return }
+        }
+        if let writer, writer.status == .failed, !failNoted {
+            // The writer gave up (disk full, media services reset): stop, and save what was written.
+            failNoted = true
+            DispatchQueue.main.async { if self.recording { self.stopVideo(cutOff: true) } }
         }
         guard let writer, writer.status == .writing, let v = videoIn, let adaptor else { return }
         let pts = CMSampleBufferGetPresentationTimeStamp(sb)
