@@ -1,0 +1,27 @@
+# QuantiCam
+
+A camera for iPhone, iPad and Android that puts the date and time on photos and videos. Part of the Quanti suite.
+
+- **Photo and Video** modes, front and back cameras, flash and light, pinch to zoom, tap to focus, grid.
+- **Date and time stamp**, on or off from the camera screen, burned into the saved pixels of photos and every video frame.
+  Choose the date format (5), 12 or 24-hour clock, seconds, day of the week, a note line (job, site or name),
+  six positions, three looks (Film amber, Clean white, Plate) and three sizes. The viewfinder shows the stamp exactly as it will be saved.
+- **Microphone on** by default for videos (can be turned off). Video quality 720p, 1080p or 4K.
+- No account, no ads, no internet access. Photos and videos go to the phone's gallery or Photos library.
+
+## What is where
+
+- `android/`: Kotlin, Jetpack Compose and CameraX. Android 8.1 (API 27) or later. Videos are stamped on the GPU with
+  CameraX's `OverlayEffect`; photos are stamped at full resolution by the same `StampPainter`.
+- `ios/`: SwiftUI and AVFoundation, iOS 17 or later. Videos are written frame by frame with `AVAssetWriter` and the stamp
+  is composited with Core Image; files are QuickTime movies written in one-second fragments, so a cut-off recording still plays.
+  The Xcode project is generated from `ios/project.yml` with XcodeGen.
+
+## Building
+
+GitHub Actions does it (`.github/workflows/build.yml`) on every push: unit tests on both, then a tour of the app on an
+Android 8.1 and an Android 14 emulator (taking real stamped photos and videos with the emulator's camera and checking the
+stamp is in the saved pixels), and on an iPhone and an iPad simulator. The debug APK, pictures of each screen, the photos,
+video frames and videos are under the run's Artifacts.
+
+On a computer: `cd android && ./gradlew assembleDebug`, or `cd ios && xcodegen generate && open QuantiCam.xcodeproj`.
