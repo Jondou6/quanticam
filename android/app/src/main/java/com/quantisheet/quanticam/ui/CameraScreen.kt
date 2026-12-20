@@ -106,7 +106,7 @@ fun CameraScreen(engine: CameraEngine, turn: Float, micAllowed: Boolean, askMic:
             Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
                 val shape = RoundedCornerShape(if (video) 0.dp else 14.dp)
                 Box(
-                    Modifier.fillMaxWidth().aspectRatio(if (video) 9f / 16f else 3f / 4f).clip(shape).background(Color(0xFF0B0B0C))
+                    Modifier.aspectRatio(if (video) 9f / 16f else 3f / 4f).clip(shape).background(Color(0xFF0B0B0C))
                         .pointerInput(engine) { detectTransformGestures { _, _, zoom, _ -> if (zoom != 1f) engine.zoomBy(zoom) } }
                         .pointerInput(engine) { detectTapGestures { o -> engine.focus(o.x, o.y) } },
                 ) {

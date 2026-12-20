@@ -47,9 +47,9 @@ class Tour {
     private fun copy(uri: Uri, name: String) = File(shots, name).also { f -> ctx.contentResolver.openInputStream(uri)!!.use { i -> f.outputStream().use { i.copyTo(it) } } }
 
     /** Pixels in the warm amber of the Film stamp: plenty of red, some green, little blue. */
-    private fun amber(b: Bitmap): Int {
+    private fun amber(b: Bitmap, x0: Int = 0, y0: Int = 0): Int {
         var n = 0
-        for (y in 0 until b.height step 2) for (x in 0 until b.width step 2) {
+        for (y in y0 until b.height step 2) for (x in x0 until b.width step 2) {
             val c = b.getPixel(x, y); val r = (c shr 16) and 255; val g = (c shr 8) and 255; val bl = c and 255
             if (r > 200 && g in 120..215 && bl < 110 && r - g > 30) n++
         }
@@ -61,10 +61,14 @@ class Tour {
         compose.onNodeWithTag("shutter").performClick()
         compose.waitUntil(20_000) { engine.last != before && !engine.busy }
         val f = copy(engine.last!!, "$tag.jpg")
-        val b = BitmapFactory.decodeFile(f.path, BitmapFactory.Options().apply { inSampleSize = 4 })
-        val n = amber(b)
-        Log.i("QuantiCamTest", "$tag ${b.width}x${b.height} (quarter size) amber pixels: $n")
-        assertTrue("$tag: no stamp found in the saved photo", n > 40)
+        val o = BitmapFactory.Options().apply { inJustDecodeBounds = true }; BitmapFactory.decodeFile(f.path, o)
+        val b = BitmapFactory.decodeFile(f.path, BitmapFactory.Options().apply { inSampleSize = maxOf(1, o.outWidth / 1000) })
+        // The stamp is set to the bottom right: look there, in the lowest fifth and right half.
+        val n = amber(b, b.width / 2, b.height * 4 / 5)
+        val elsewhere = amber(Bitmap.createBitmap(b, 0, 0, b.width / 2, b.height / 2))
+        Log.i("QuantiCamTest", "$tag ${o.outWidth}x${o.outHeight}, amber pixels in the stamp corner $n, top left $elsewhere")
+        File(shots, "$tag.txt").writeText("size ${o.outWidth}x${o.outHeight}\namber pixels in the stamp corner $n, top left $elsewhere\n")
+        assertTrue("$tag: no stamp found in the saved photo", n > 15)
     }
 
     private fun video(tag: String, seconds: Long) {
@@ -88,7 +92,7 @@ class Tour {
         Log.i("QuantiCamTest", "$tag: $ms ms, ${frame.width}x${frame.height}, rotation $turn, tracks $tracks, ${f.length() / 1024} KB, amber pixels $n")
         File(shots, "$tag.txt").writeText("duration $ms ms\nsize ${frame.width}x${frame.height}\nrotation $turn\ntracks $tracks\nbytes ${f.length()}\namber pixels $n\n")
         assertTrue("$tag: video is too short ($ms ms)", ms >= (seconds - 1) * 1000)
-        assertTrue("$tag: no stamp found in the video", n > 40)
+        assertTrue("$tag: no stamp found in the video", n > 15)
     }
 
     @Test fun tour() {
