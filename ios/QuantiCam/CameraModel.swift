@@ -63,7 +63,12 @@ final class CameraModel: NSObject, ObservableObject {
         super.init()
     }
 
-    var isDemo: Bool { ProcessInfo.processInfo.arguments.contains("-demo") }
+    /// The drawn scene stands in for the camera with `-demo` (UI tests, store pictures) and while unit tests host the app,
+    /// so no permission prompt is left on the simulator.
+    var isDemo: Bool {
+        let p = ProcessInfo.processInfo
+        return p.arguments.contains("-demo") || p.environment["XCTestConfigurationFilePath"] != nil
+    }
 
     // MARK: Setup
 

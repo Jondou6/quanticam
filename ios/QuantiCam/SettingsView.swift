@@ -155,5 +155,6 @@ struct SettingsView: View {
             }
         }
         .buttonStyle(.plain)
+        .accessibilityIdentifier("look-\(look.rawValue)")
     }
 }

@@ -106,6 +106,13 @@ jobs:
           phone=$(xcrun simctl list devices available -j | python3 -c "import json,sys; d=json.load(sys.stdin)['devices']; print(next(x['name'] for k in sorted(d, reverse=True) if 'iOS' in k for x in d[k] if x['name'].startswith('iPhone') and 'Pro Max' in x['name']))")
           pad=$(xcrun simctl list devices available -j | python3 -c "import json,sys; d=json.load(sys.stdin)['devices']; print(next(x['name'] for k in sorted(d, reverse=True) if 'iOS' in k for x in d[k] if x['name'].startswith('iPad Pro')))")
           echo "iPhone: $phone, iPad: $pad"
+          # A clean status bar (9:41, full signal and battery) for the App Store pictures.
+          for d in "$phone" "$pad"; do
+            xcrun simctl boot "$d" || true
+            xcrun simctl bootstatus "$d" -b >/dev/null || true
+            xcrun simctl status_bar "$d" override --time "9:41" --dataNetwork wifi --wifiMode active --wifiBars 3 \
+              --cellularMode active --cellularBars 4 --operatorName "" --batteryState charged --batteryLevel 100 || true
+          done
           ok=0
           xcodebuild -project QuantiCam.xcodeproj -scheme QuantiCam -destination "platform=iOS Simulator,name=$phone" -resultBundlePath ../phone.xcresult test | tail -40 || ok=1
           xcodebuild -project QuantiCam.xcodeproj -scheme QuantiCam -destination "platform=iOS Simulator,name=$pad" -only-testing:QuantiCamUITests -resultBundlePath ../pad.xcresult test | tail -40 || ok=1
@@ -116,7 +123,21 @@ jobs:
           mkdir -p ../shots/iphone ../shots/ipad
           xcrun xcresulttool export attachments --path ../phone.xcresult --output-path ../shots/iphone || true
           xcrun xcresulttool export attachments --path ../pad.xcresult --output-path ../shots/ipad || true
-          ls -R ../shots | head -50
+          # App Store pictures with plain names: store/iphone/1-photo.png and so on.
+          python3 - <<'PY'
+          import json, os, shutil
+          for dev in ("iphone", "ipad"):
+              root = f"../shots/{dev}"
+              try: m = json.load(open(f"{root}/manifest.json"))
+              except Exception: continue
+              os.makedirs(f"../shots/store/{dev}", exist_ok=True)
+              for t in m:
+                  for a in t.get("attachments", []):
+                      name = a.get("suggestedHumanReadableName", "").split("_")[0]
+                      if name.startswith("store-"):
+                          shutil.copy(f"{root}/{a['exportedFileName']}", f"../shots/store/{dev}/{name[6:]}.png")
+          PY
+          ls -R ../shots | head -60
       - name: Keep the pictures on the shots-ios branch
         if: always() && github.event_name != 'pull_request'
         working-directory: shots
