@@ -69,6 +69,7 @@ import androidx.camera.video.Quality as VideoQuality
  * frame on the GPU and the viewfinder shows exactly what is recorded. Photos are stamped at full
  * resolution on the CPU with the same [StampPainter], so both look the same.
  */
+@Suppress("DEPRECATION")
 class CameraEngine(private val context: Context, val view: PreviewView) {
     private val main = ContextCompat.getMainExecutor(context)
     private val work = Executors.newSingleThreadExecutor()
@@ -307,7 +308,6 @@ class CameraEngine(private val context: Context, val view: PreviewView) {
     private fun findLast() {
         val r = context.contentResolver
         fun newest(table: Uri, folder: String): Pair<Uri, Long>? = try {
-            @Suppress("DEPRECATION")
             val (where, arg) = if (LEGACY) "${MediaStore.MediaColumns.DATA} LIKE ?" to "%/$folder/%" else "${MediaStore.MediaColumns.RELATIVE_PATH} LIKE ?" to "$folder%"
             r.query(table, arrayOf(MediaStore.MediaColumns._ID, MediaStore.MediaColumns.DATE_ADDED), where, arrayOf(arg), "${MediaStore.MediaColumns.DATE_ADDED} DESC")?.use { c ->
                 if (c.moveToFirst()) Uri.withAppendedPath(table, c.getLong(0).toString()) to c.getLong(1) else null
