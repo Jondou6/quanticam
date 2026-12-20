@@ -80,7 +80,7 @@ import kotlinx.coroutines.withContext
 import java.util.Locale
 
 @Composable
-fun CameraScreen(engine: CameraEngine, turn: Float, micAllowed: Boolean, askMic: () -> Unit, open: (Uri, Boolean) -> Unit) {
+fun CameraScreen(engine: CameraEngine, turn: Float, micAllowed: Boolean, askMic: () -> Unit, askLocation: () -> Unit, open: (Uri, Boolean) -> Unit) {
     var settings by remember { mutableStateOf(false) }
     val haptic = LocalHapticFeedback.current
     val recording = engine.recordingNow
@@ -144,7 +144,7 @@ fun CameraScreen(engine: CameraEngine, turn: Float, micAllowed: Boolean, askMic:
                 }
             }
         }
-        SettingsSheet(settings, onClose = { settings = false; engine.bind() })
+        SettingsSheet(settings, askLocation, onClose = { settings = false; engine.bind() })
     }
 }
 

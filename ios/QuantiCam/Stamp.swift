@@ -35,6 +35,17 @@ enum StampSize: String, CaseIterable, Codable, Identifiable {
     var share: CGFloat { switch self { case .small: 0.026; case .medium: 0.034; case .large: 0.044 } }
 }
 
+/// Where a photo or video was taken. `address` is filled in when the phone can look it up.
+struct Place: Equatable {
+    var lat: Double
+    var lon: Double
+    var address: String?
+    /// 37.42200° N, 122.08400° W
+    var coordinates: String {
+        String(format: "%.5f° %@, %.5f° %@", abs(lat), lat >= 0 ? "N" : "S", abs(lon), lon >= 0 ? "E" : "W")
+    }
+}
+
 struct Stamp: Codable, Equatable {
     var on = true
     var date = true
@@ -47,9 +58,12 @@ struct Stamp: Codable, Equatable {
     var look = Look.film
     var size = StampSize.medium
     var note = ""
+    var location = false
+    var address = true
+    var coords = true
 
     /// The words on the picture, top line first. Empty when the stamp is off or says nothing.
-    func lines(at: Date, locale: Locale = .current) -> [String] {
+    func lines(at: Date, place: Place? = nil, locale: Locale = .current) -> [String] {
         guard on else { return [] }
         func fmt(_ p: String) -> String { let f = DateFormatter(); f.locale = locale; f.dateFormat = p; return f.string(from: at) }
         var parts: [String] = []
@@ -58,6 +72,11 @@ struct Stamp: Codable, Equatable {
         var out: [String] = []
         let n = note.trimmingCharacters(in: .whitespacesAndNewlines)
         if !n.isEmpty { out.append(n) }
+        if location, let p = place {
+            let hasAddress = !(p.address ?? "").isEmpty
+            if address && hasAddress { out.append(p.address!) }
+            if coords || !hasAddress || !address { out.append(p.coordinates) }
+        }
         if !parts.isEmpty { out.append(parts.joined(separator: "   ")) }
         return out
     }

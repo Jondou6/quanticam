@@ -38,7 +38,7 @@ final class CameraModel: NSObject, ObservableObject {
     private var outputsAdded = false
     private var rotation: AVCaptureDevice.RotationCoordinator?
     private var watches: [NSKeyValueObservation] = []
-    private var pendingPhotos: [Int64: (Date, Stamp)] = [:]
+    private var pendingPhotos: [Int64: (Date, Stamp, Place?)] = [:]
     private var timer: Timer?
 
     // Recording state, only touched on `media`.
@@ -55,6 +55,7 @@ final class CameraModel: NSObject, ObservableObject {
     private var stampImage: CIImage?
     private var lineSecond = -1
     private var lines: [String] = []
+    private var linePlace: Place?
 
     override init() {
         previewLayer = AVCaptureVideoPreviewLayer(session: session)
@@ -171,30 +172,30 @@ final class CameraModel: NSObject, ObservableObject {
     func takePhoto() {
         guard !busy else { return }
         busy = true; shots += 1
-        let at = Date(), stamp = prefs.stamp, angle = captureAngle, flash = prefs.flash
-        if !available { demoPhoto(at: at, stamp: stamp); return }
+        let at = Date(), stamp = prefs.stamp, angle = captureAngle, flash = prefs.flash, place = Where.shared.current
+        if !available { demoPhoto(at: at, stamp: stamp, place: place); return }
         queue.async { [self] in
             if let c = photoOutput.connection(with: .video), c.isVideoRotationAngleSupported(angle) { c.videoRotationAngle = angle }
             let settings = AVCapturePhotoSettings(format: [AVVideoCodecKey: AVVideoCodecType.jpeg])
             let mode: AVCaptureDevice.FlashMode = flash == .on ? .on : (flash == .auto ? .auto : .off)
             if photoOutput.supportedFlashModes.contains(mode) { settings.flashMode = mode }
-            pendingPhotos[settings.uniqueID] = (at, stamp)
+            pendingPhotos[settings.uniqueID] = (at, stamp, place)
             photoOutput.capturePhoto(with: settings, delegate: self)
         }
     }
 
     /// On the simulator there is no camera: stamp a drawn scene so the stamp can still be seen and tested.
-    private func demoPhoto(at: Date, stamp: Stamp) {
+    private func demoPhoto(at: Date, stamp: Stamp, place: Place?) {
         let size = CGSize(width: 1512, height: 2016)
         let f = UIGraphicsImageRendererFormat(); f.scale = 1
         let scene = UIGraphicsImageRenderer(size: size, format: f).image { c in Dusk.draw(in: c.cgContext, size: size) }
-        let done = StampPainter.stamped(scene, lines: stamp.lines(at: at), stamp: stamp)
+        let done = StampPainter.stamped(scene, lines: stamp.lines(at: at, place: place), stamp: stamp)
         DispatchQueue.main.async { self.lastThumb = done; self.lastIsVideo = false; self.busy = false }
     }
 
-    private func savePhoto(_ photo: AVCapturePhoto, at: Date, stamp: Stamp) throws -> UIImage {
+    private func savePhoto(_ photo: AVCapturePhoto, at: Date, stamp: Stamp, place: Place?) throws -> UIImage {
         guard let data = photo.fileDataRepresentation(), let image = UIImage(data: data) else { throw Problem.photo }
-        let done = StampPainter.stamped(image, lines: stamp.lines(at: at), stamp: stamp)
+        let done = StampPainter.stamped(image, lines: stamp.lines(at: at, place: place), stamp: stamp)
         guard let cg = done.cgImage else { throw Problem.photo }
         // Keep the camera's metadata (date, lens, exposure); the pixels are already upright.
         var meta = photo.metadata
@@ -279,11 +280,12 @@ final class CameraModel: NSObject, ObservableObject {
         let s = prefs.stamp
         guard s.on else { return nil }
         let sec = Int(Date().timeIntervalSince1970)
-        if sec != lineSecond { lineSecond = sec; lines = s.lines(at: Date()) }
+        let place = Where.shared.current
+        if sec != lineSecond || place != linePlace { lineSecond = sec; linePlace = place; lines = s.lines(at: Date(), place: place) }
         let key = "\(lines)|\(s.look)|\(s.spot)|\(s.size)|\(width)x\(height)"
         if key != stampKey {
             stampKey = key
-            stampImage = StampPainter.image(size: CGSize(width: width, height: height), lines: s.lines(at: Date()), stamp: s).cgImage.map { CIImage(cgImage: $0) }
+            stampImage = StampPainter.image(size: CGSize(width: width, height: height), lines: lines, stamp: s).cgImage.map { CIImage(cgImage: $0) }
         }
         return stampImage
     }
@@ -306,9 +308,9 @@ final class CameraModel: NSObject, ObservableObject {
 extension CameraModel: AVCapturePhotoCaptureDelegate {
     func photoOutput(_ output: AVCapturePhotoOutput, didFinishProcessingPhoto photo: AVCapturePhoto, error: Error?) {
         let id = photo.resolvedSettings.uniqueID
-        let (at, stamp) = queue.sync { pendingPhotos.removeValue(forKey: id) } ?? (Date(), prefs.stamp)
+        let (at, stamp, place) = queue.sync { pendingPhotos.removeValue(forKey: id) } ?? (Date(), prefs.stamp, Where.shared.current)
         DispatchQueue.global(qos: .userInitiated).async {
-            let result = error == nil ? try? self.savePhoto(photo, at: at, stamp: stamp) : nil
+            let result = error == nil ? try? self.savePhoto(photo, at: at, stamp: stamp, place: place) : nil
             DispatchQueue.main.async {
                 self.busy = false
                 if let r = result { self.lastThumb = r.preparingThumbnail(of: CGSize(width: 300, height: 300 * r.size.height / max(r.size.width, 1))) ?? r; self.lastIsVideo = false }

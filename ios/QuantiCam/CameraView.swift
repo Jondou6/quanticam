@@ -4,6 +4,7 @@ import SwiftUI
 struct CameraView: View {
     @StateObject private var cam = CameraModel()
     @ObservedObject private var prefs = Prefs.shared
+    @ObservedObject private var whereNow = Where.shared
     @State private var settings = false
     @State private var blink = 0.0
     @State private var pinchStart: CGFloat = 1
@@ -26,10 +27,11 @@ struct CameraView: View {
         .background(Color.black.ignoresSafeArea())
         .animation(.easeInOut(duration: 0.28), value: turn)
         .sheet(isPresented: $settings, onDismiss: { cam.configure() }) { SettingsView().presentationDetents([.large]).presentationCornerRadius(26) }
-        .onAppear { cam.start() }
+        .onAppear { cam.start(); whereNow.follow(prefs.stamp.on && prefs.stamp.location) }
         .onChange(of: phase) { _, p in
             if p == .background { if cam.recording { cam.stopVideo() }; cam.stop() }
             if p == .active && cam.available { cam.configure() }
+            whereNow.follow(p == .active && prefs.stamp.on && prefs.stamp.location)
         }
     }
 
@@ -95,7 +97,7 @@ struct CameraView: View {
     /// The live preview isn't stamped by the camera, so the stamp is drawn over it, turned to how the phone is held.
     @ViewBuilder private func stampPreview(size: CGSize) -> some View {
         let sideways = abs(turn) == 90
-        StampOverlay(stamp: prefs.stamp)
+        StampOverlay(stamp: prefs.stamp, place: whereNow.place)
             .frame(width: sideways ? size.height : size.width, height: sideways ? size.width : size.height)
             .rotationEffect(.degrees(turn))
             .frame(width: size.width, height: size.height)

@@ -75,11 +75,12 @@ struct DuskView: View {
 /// The stamp exactly as it will be drawn, over whatever is behind it. Ticks each second.
 struct StampOverlay: View {
     let stamp: Stamp
+    var place: Place? = nil
     var scale: CGFloat = 1
     var body: some View {
         TimelineView(.periodic(from: .now, by: 1)) { t in
             Canvas { c, size in
-                c.withCGContext { StampPainter.draw(in: $0, size: size, lines: stamp.lines(at: t.date), stamp: stamp, scale: scale) }
+                c.withCGContext { StampPainter.draw(in: $0, size: size, lines: stamp.lines(at: t.date, place: place), stamp: stamp, scale: scale) }
             }
         }
         .allowsHitTesting(false)

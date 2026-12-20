@@ -65,12 +65,13 @@ import com.quantisheet.quanticam.Size
 import com.quantisheet.quanticam.Spot
 import com.quantisheet.quanticam.Stamp
 import com.quantisheet.quanticam.StampPainter
+import com.quantisheet.quanticam.Where
 import kotlinx.coroutines.delay
 import java.util.Date
 
 /** A sheet that slides up over the camera. Drawn in the same window, so Back and tests reach it directly. */
 @Composable
-fun SettingsSheet(open: Boolean, onClose: () -> Unit) {
+fun SettingsSheet(open: Boolean, askLocation: () -> Unit, onClose: () -> Unit) {
     BackHandler(open, onClose)
     Box(Modifier.fillMaxSize()) {
         AnimatedVisibility(open, enter = fadeIn(), exit = fadeOut()) {
@@ -87,14 +88,14 @@ fun SettingsSheet(open: Boolean, onClose: () -> Unit) {
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 Box(Modifier.padding(top = 10.dp, bottom = 4.dp).size(36.dp, 5.dp).clip(CircleShape).background(P.faint))
-                SettingsBody(onClose)
+                SettingsBody(askLocation, onClose)
             }
         }
     }
 }
 
 @Composable
-private fun SettingsBody(onClose: () -> Unit) {
+private fun SettingsBody(askLocation: () -> Unit, onClose: () -> Unit) {
     run {
         val s = Prefs.stamp
         fun set(f: (Stamp) -> Stamp) = Prefs.stamp(f(Prefs.stamp))
@@ -121,6 +122,17 @@ private fun SettingsBody(onClose: () -> Unit) {
                 ToggleRow("Seconds", s.seconds, enabled = s.on && s.time) { v -> set { it.copy(seconds = v) } }
                 Hairline()
                 ToggleRow("24-hour clock", s.clock24, enabled = s.on && s.time) { v -> set { it.copy(clock24 = v) } }
+            }
+
+            SectionLabel("Location")
+            Group {
+                ToggleRow("Stamp the location", s.location, Modifier.testTag("location"), words = placeWords(s.location), icon = Glyph.Pin, enabled = s.on) { v ->
+                    set { it.copy(location = v) }; if (v) askLocation() else Where.stop()
+                }
+                Hairline(48.dp)
+                ToggleRow("Street address", s.address, enabled = s.on && s.location) { v -> set { it.copy(address = v) } }
+                Hairline()
+                ToggleRow("GPS coordinates", s.coords, enabled = s.on && s.location) { v -> set { it.copy(coords = v) } }
             }
 
             SectionLabel("Date format")
@@ -160,6 +172,18 @@ private fun SettingsBody(onClose: () -> Unit) {
     }
 }
 
+@Composable
+private fun placeWords(on: Boolean): String {
+    if (!on) return "Off"
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    val p = Where.known
+    return when {
+        !Where.allowed(ctx) -> "Allow location for QuantiCam to use this"
+        p == null -> "Finding your location…"
+        else -> p.address ?: p.coordinates()
+    }
+}
+
 /** A sample picture with the stamp exactly as it will be drawn, ticking each second. */
 @Composable
 private fun StampPreview(s: Stamp) {
@@ -169,7 +193,7 @@ private fun StampPreview(s: Stamp) {
     Box(Modifier.fillMaxWidth().aspectRatio(16f / 10f).clip(shape).border(BorderStroke(0.75.dp, P.hairline), shape)) {
         Scene()
         Canvas(Modifier.fillMaxSize().testTag("stamp-preview")) {
-            val lines = s.lines(Date(now))
+            val lines = s.lines(Date(now), Where.known)
             drawIntoCanvas { StampPainter.draw(it.nativeCanvas, size.width, size.height, lines, s) }
         }
         if (!s.on) Text("Stamp off", style = Type.footnote, color = P.soft, modifier = Modifier.align(Alignment.Center).clip(CircleShape).background(P.glass).padding(horizontal = 12.dp, vertical = 6.dp))

@@ -8,6 +8,13 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
+/** Where a photo or video was taken. [address] is filled in when the phone can look it up. */
+data class Place(val lat: Double, val lon: Double, val address: String? = null) {
+    /** 37.42200° N, 122.08400° W */
+    fun coordinates(locale: Locale = Locale.getDefault()): String =
+        String.format(locale, "%.5f° %s, %.5f° %s", kotlin.math.abs(lat), if (lat >= 0) "N" else "S", kotlin.math.abs(lon), if (lon >= 0) "E" else "W")
+}
+
 /** How the date reads. The sample is what the settings show. */
 enum class DateStyle(val sample: String, val pattern: String) {
     Written("Dec 20, 2026", "MMM d, yyyy"),
@@ -39,9 +46,12 @@ data class Stamp(
     val look: Look = Look.Film,
     val size: Size = Size.Medium,
     val note: String = "",
+    val location: Boolean = false,
+    val address: Boolean = true,
+    val coords: Boolean = true,
 ) {
     /** The words on the picture, top line first. Empty when the stamp is off or says nothing. */
-    fun lines(at: Date, locale: Locale = Locale.getDefault()): List<String> {
+    fun lines(at: Date, place: Place? = null, locale: Locale = Locale.getDefault()): List<String> {
         if (!on) return emptyList()
         val parts = ArrayList<String>(2)
         if (date) parts += (if (weekday) SimpleDateFormat("EEE", locale).format(at) + ", " else "") + SimpleDateFormat(dateStyle.pattern, locale).format(at)
@@ -51,6 +61,10 @@ data class Stamp(
         }
         val out = ArrayList<String>(2)
         if (note.isNotBlank()) out += note.trim()
+        if (location && place != null) {
+            if (address && !place.address.isNullOrBlank()) out += place.address
+            if (coords || place.address.isNullOrBlank() || !address) out += place.coordinates(locale)
+        }
         if (parts.isNotEmpty()) out += parts.joinToString("   ")
         return out
     }

@@ -111,13 +111,15 @@ class CameraEngine(private val context: Context, val view: PreviewView) {
     private var lineSecond = -1L
     private var lineCache: List<String> = emptyList()
     private var lineStamp: Stamp? = null
+    private var linePlace: Place? = null
 
     private fun drawStamp(c: Canvas, sensorToBuffer: Matrix, bw: Int, bh: Int) {
         c.drawColor(Color.TRANSPARENT, PorterDuff.Mode.CLEAR)
         val s = Prefs.stamp
         if (!s.on) return
         val now = System.currentTimeMillis()
-        if (now / 1000 != lineSecond || s != lineStamp) { lineSecond = now / 1000; lineStamp = s; lineCache = s.lines(Date(now)) }
+        val pl = Where.place
+        if (now / 1000 != lineSecond || s != lineStamp || pl != linePlace) { lineSecond = now / 1000; lineStamp = s; linePlace = pl; lineCache = s.lines(Date(now), pl) }
         val (m, uw, uh) = uprightToBuffer(sensorToBuffer, stampTurn, front && MIRROR_FRONT_TEXT, bw.toFloat(), bh.toFloat())
         c.save(); c.setMatrix(m)
         // The shared camera stream can be wider than what is saved (the video or photo is a centred crop of it),
@@ -208,17 +210,17 @@ class CameraEngine(private val context: Context, val view: PreviewView) {
         val ic = imageCapture ?: return
         if (busy) return
         busy = true; shots++
-        val at = Date(); val s = Prefs.stamp
+        val at = Date(); val s = Prefs.stamp; val place = Where.place
         ic.takePicture(work, object : ImageCapture.OnImageCapturedCallback() {
             override fun onCaptureSuccess(image: ImageProxy) {
-                val uri = try { savePhoto(image, at, s) } catch (e: Exception) { Log.e(TAG, "photo", e); null } finally { image.close() }
+                val uri = try { savePhoto(image, at, s, place) } catch (e: Exception) { Log.e(TAG, "photo", e); null } finally { image.close() }
                 main.execute { busy = false; if (uri != null) { last = uri; lastIsVideo = false } else problem = "The photo couldn't be saved." }
             }
             override fun onError(e: ImageCaptureException) { Log.e(TAG, "photo", e); main.execute { busy = false; problem = "The photo couldn't be taken." } }
         })
     }
 
-    private fun savePhoto(image: ImageProxy, at: Date, s: Stamp): Uri {
+    private fun savePhoto(image: ImageProxy, at: Date, s: Stamp, place: Place?): Uri {
         val buf = image.planes[0].buffer; val bytes = ByteArray(buf.remaining()); buf.get(bytes)
         var bmp = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, BitmapFactory.Options().apply { inMutable = true })
         val turn = image.imageInfo.rotationDegrees
@@ -227,7 +229,7 @@ class CameraEngine(private val context: Context, val view: PreviewView) {
             if (r !== bmp) bmp.recycle(); bmp = r
         }
         if (!bmp.isMutable) bmp = bmp.copy(Bitmap.Config.ARGB_8888, true)
-        StampPainter.draw(Canvas(bmp), bmp.width.toFloat(), bmp.height.toFloat(), s.lines(at), s)
+        StampPainter.draw(Canvas(bmp), bmp.width.toFloat(), bmp.height.toFloat(), s.lines(at, place), s)
         val name = "QuantiCam " + NAME.format(at) + ".jpg"
 
         if (LEGACY) {

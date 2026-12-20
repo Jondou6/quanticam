@@ -61,6 +61,8 @@ class MainActivity : ComponentActivity() {
     private var turn by mutableFloatStateOf(0f)
     internal var engine: CameraEngine? = null
 
+    private val askWhere = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { Where.follow(this, Prefs.stamp.location) }
+
     private val ask = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { refresh(); askedOnce = true }
 
     private val orientation by lazy {
@@ -89,15 +91,20 @@ class MainActivity : ComponentActivity() {
                         implementationMode = PreviewView.ImplementationMode.COMPATIBLE
                         scaleType = PreviewView.ScaleType.FILL_CENTER
                     }).also { engine = it; it.start(this) }
-                    CameraScreen(e, turn, micOk, askMic = { ask.launch(arrayOf(Manifest.permission.RECORD_AUDIO)) }, open = ::open)
+                    CameraScreen(e, turn, micOk, askMic = { ask.launch(arrayOf(Manifest.permission.RECORD_AUDIO)) }, askLocation = ::askLocation, open = ::open)
                 } else Welcome()
             }
         }
         if (!cameraOk) ask.launch(needed())
     }
 
-    override fun onResume() { super.onResume(); refresh(); if (orientation.canDetectOrientation()) orientation.enable() }
-    override fun onPause() { super.onPause(); orientation.disable(); engine?.stopVideo() }
+    override fun onResume() { super.onResume(); refresh(); if (orientation.canDetectOrientation()) orientation.enable(); Where.follow(this, Prefs.stamp.on && Prefs.stamp.location) }
+    override fun onPause() { super.onPause(); orientation.disable(); engine?.stopVideo(); Where.stop() }
+
+    private fun askLocation() {
+        if (Where.allowed(this)) Where.follow(this, true)
+        else askWhere.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
+    }
     override fun onDestroy() { super.onDestroy(); engine?.close() }
 
     /** What to ask for: camera and microphone, plus storage on Android 8.1 and 9. */

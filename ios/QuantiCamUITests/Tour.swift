@@ -22,6 +22,9 @@ final class Tour: XCTestCase {
         app.buttons["settings"].tap()
         XCTAssertTrue(app.buttons["done"].waitForExistence(timeout: 5))
         sleep(2); keep(app, "3-settings")
+        let loc = app.switches["location"]
+        if loc.waitForExistence(timeout: 3) { loc.tap() }
+        sleep(1); keep(app, "3b-settings-location")
         app.swipeUp(); sleep(1); keep(app, "4-settings-more")
         app.swipeUp(); sleep(1); keep(app, "5-settings-end")
         app.swipeDown(); app.swipeDown(); sleep(1)

@@ -29,7 +29,7 @@ import java.io.File
 @RunWith(AndroidJUnit4::class)
 class Tour {
     @get:Rule(order = 0) val perms: GrantPermissionRule = GrantPermissionRule.grant(
-        *listOfNotNull(Manifest.permission.CAMERA, Manifest.permission.RECORD_AUDIO, if (Build.VERSION.SDK_INT < 29) Manifest.permission.WRITE_EXTERNAL_STORAGE else null).toTypedArray(),
+        *listOfNotNull(Manifest.permission.CAMERA, Manifest.permission.RECORD_AUDIO, Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION, if (Build.VERSION.SDK_INT < 29) Manifest.permission.WRITE_EXTERNAL_STORAGE else null).toTypedArray(),
     )
     @get:Rule(order = 1) val compose = createAndroidComposeRule<MainActivity>()
 
@@ -95,9 +95,15 @@ class Tour {
     }
 
     @Test fun tour() {
-        Prefs.stamp(Stamp(note = "QuantiCam test"))
+        Prefs.stamp(Stamp(note = "QuantiCam test", location = true))
         screen("0-start")
         compose.waitUntil(20_000) { compose.activity.engine != null }
+        // CI sends the emulator a GPS fix every few seconds.
+        ins.runOnMainSync { Where.follow(ctx, true) }
+        try { compose.waitUntil(60_000) { Where.place != null } } catch (e: Throwable) { Log.w("QuantiCamTest", "no location fix from the emulator") }
+        Thread.sleep(6000) // time for the street address lookup
+        Log.i("QuantiCamTest", "place: ${Where.place}")
+        File(shots, "place.txt").writeText("${Where.place}\n${Prefs.stamp.lines(java.util.Date(), Where.place)}\n")
         Thread.sleep(4000)
         screen("1-photo")
         photo("2-back-photo")

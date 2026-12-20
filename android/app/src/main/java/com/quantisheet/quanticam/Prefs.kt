@@ -31,6 +31,7 @@ object Prefs {
             seconds = sp.getBoolean("seconds", d.seconds), weekday = sp.getBoolean("weekday", d.weekday), clock24 = sp.getBoolean("clock24", d.clock24),
             dateStyle = enumOr(sp.getString("dateStyle", null), d.dateStyle), spot = enumOr(sp.getString("spot", null), d.spot),
             look = enumOr(sp.getString("look", null), d.look), size = enumOr(sp.getString("size", null), d.size), note = sp.getString("note", d.note) ?: "",
+            location = sp.getBoolean("location", d.location), address = sp.getBoolean("address", d.address), coords = sp.getBoolean("coords", d.coords),
         )
         mic = sp.getBoolean("mic", true); grid = sp.getBoolean("grid", false); front = sp.getBoolean("front", false)
         flash = enumOr(sp.getString("flash", null), Flash.Off); quality = enumOr(sp.getString("quality", null), Quality.FHD)
@@ -41,7 +42,8 @@ object Prefs {
         stamp = s
         sp.edit().putBoolean("on", s.on).putBoolean("date", s.date).putBoolean("time", s.time).putBoolean("seconds", s.seconds)
             .putBoolean("weekday", s.weekday).putBoolean("clock24", s.clock24).putString("dateStyle", s.dateStyle.name).putString("spot", s.spot.name)
-            .putString("look", s.look.name).putString("size", s.size.name).putString("note", s.note).apply()
+            .putString("look", s.look.name).putString("size", s.size.name).putString("note", s.note)
+            .putBoolean("location", s.location).putBoolean("address", s.address).putBoolean("coords", s.coords).apply()
     }
 
     fun mic(v: Boolean) { mic = v; sp.edit().putBoolean("mic", v).apply() }

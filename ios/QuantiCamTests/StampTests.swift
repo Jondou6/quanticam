@@ -23,6 +23,17 @@ final class StampTests: XCTestCase {
 
     func testOffMeansNothing() { var s = Stamp(); s.on = false; s.note = "x"; XCTAssertEqual(s.lines(at: at, locale: us), []) }
 
+    func testLocationGoesAboveTheDate() {
+        var s = Stamp(); s.location = true
+        let here = Place(lat: 37.422, lon: -122.084, address: "1600 Amphitheatre Pkwy, Mountain View, CA")
+        XCTAssertEqual(s.lines(at: at, place: here, locale: us), ["1600 Amphitheatre Pkwy, Mountain View, CA", "37.42200° N, 122.08400° W", "Dec 20, 2026   4:51:07 PM"])
+    }
+
+    func testCoordinatesWhenNoAddressIsKnown() {
+        var s = Stamp(); s.location = true; s.coords = false; s.date = false
+        XCTAssertEqual(s.lines(at: at, place: Place(lat: -33.8688, lon: 151.2093), locale: us), ["33.86880° S, 151.20930° E", "4:51:07 PM"])
+    }
+
     /// The stamp really lands in the picture's pixels, in the chosen corner, in amber.
     func testPhotoIsStampedInTheCorner() {
         let size = CGSize(width: 1200, height: 1600)

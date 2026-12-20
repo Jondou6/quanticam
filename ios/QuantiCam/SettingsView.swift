@@ -2,6 +2,7 @@ import SwiftUI
 
 struct SettingsView: View {
     @ObservedObject private var prefs = Prefs.shared
+    @ObservedObject private var whereNow = Where.shared
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
@@ -34,6 +35,16 @@ struct SettingsView: View {
                     ToggleRow(title: "Seconds", on: $prefs.stamp.seconds, enabled: on && prefs.stamp.time)
                     Hairline()
                     ToggleRow(title: "24-hour clock", on: $prefs.stamp.clock24, enabled: on && prefs.stamp.time)
+                }
+
+                SectionLabel(text: "Location")
+                Card {
+                    ToggleRow(title: "Stamp the location", on: Binding(get: { prefs.stamp.location }, set: { prefs.stamp.location = $0; whereNow.follow($0 && prefs.stamp.on) }),
+                              words: placeWords, symbol: "location", enabled: on).accessibilityIdentifier("location")
+                    Hairline(inset: 50)
+                    ToggleRow(title: "Street address", on: $prefs.stamp.address, enabled: on && prefs.stamp.location)
+                    Hairline()
+                    ToggleRow(title: "GPS coordinates", on: $prefs.stamp.coords, enabled: on && prefs.stamp.location)
                 }
 
                 SectionLabel(text: "Date format")
@@ -91,7 +102,7 @@ struct SettingsView: View {
     private var preview: some View {
         ZStack {
             DuskView()
-            StampOverlay(stamp: prefs.stamp)
+            StampOverlay(stamp: prefs.stamp, place: whereNow.place)
             if !prefs.stamp.on {
                 Text("Stamp off").font(.system(size: 13)).foregroundStyle(P.soft).padding(.horizontal, 12).padding(.vertical, 6).background(Capsule().fill(P.glass))
             }
@@ -100,6 +111,13 @@ struct SettingsView: View {
         .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(P.hairline, lineWidth: 0.75))
         .accessibilityIdentifier("stamp-preview")
+    }
+
+    private var placeWords: String {
+        guard prefs.stamp.location else { return "Off" }
+        if whereNow.denied { return "Allow location for QuantiCam in Settings" }
+        guard let p = whereNow.place else { return "Finding your location…" }
+        return p.address ?? p.coordinates
     }
 
     private var spotPicker: some View {

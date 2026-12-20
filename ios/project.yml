@@ -22,6 +22,7 @@ targets:
         INFOPLIST_KEY_CFBundleDisplayName: QuantiCam
         INFOPLIST_KEY_NSCameraUsageDescription: QuantiCam takes photos and videos with the date and time on them.
         INFOPLIST_KEY_NSMicrophoneUsageDescription: QuantiCam records sound with your videos. You can turn this off in Settings.
+        INFOPLIST_KEY_NSLocationWhenInUseUsageDescription: QuantiCam puts the place on your photos and videos when you turn on the location stamp.
         INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription: QuantiCam saves your photos and videos to your Photos library.
         INFOPLIST_KEY_UIRequiresFullScreen: YES
         INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone: UIInterfaceOrientationPortrait
