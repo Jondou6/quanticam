@@ -110,6 +110,7 @@ class MainActivity : ComponentActivity() {
         cameraOk = ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED &&
             (!CameraEngine.LEGACY || ContextCompat.checkSelfPermission(this, Manifest.permission.WRITE_EXTERNAL_STORAGE) == PackageManager.PERMISSION_GRANTED)
         micOk = ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+        android.util.Log.i(CameraEngine.TAG, "permissions: camera and storage $cameraOk, microphone $micOk")
     }
 
     private fun open(uri: Uri, video: Boolean) {

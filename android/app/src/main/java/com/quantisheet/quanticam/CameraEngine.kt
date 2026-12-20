@@ -73,7 +73,6 @@ import androidx.camera.video.Quality as VideoQuality
 class CameraEngine(private val context: Context, val view: PreviewView) {
     private val main = ContextCompat.getMainExecutor(context)
     private val work = Executors.newSingleThreadExecutor()
-    private val gl = Handler(HandlerThread("quanticam-stamp").apply { start() }.looper)
 
     private var provider: ProcessCameraProvider? = null
     private var owner: LifecycleOwner? = null
@@ -102,7 +101,10 @@ class CameraEngine(private val context: Context, val view: PreviewView) {
     private val photoEffect = overlay(CameraEffect.PREVIEW)
     private val videoEffect = overlay(CameraEffect.PREVIEW or CameraEffect.VIDEO_CAPTURE)
 
-    private fun overlay(targets: Int) = OverlayEffect(targets, 0, gl) { e -> Log.e(TAG, "stamp effect", e); main.execute { problem = "The stamp couldn't be drawn on this camera." } }.apply {
+    /** Each effect gets its own GL thread: two effects sharing one thread fight over the current GL context. */
+    private val glThreads = ArrayList<HandlerThread>()
+
+    private fun overlay(targets: Int) = OverlayEffect(targets, 0, Handler(HandlerThread("quanticam-stamp-$targets").also { it.start(); glThreads += it }.looper)) { e -> Log.e(TAG, "stamp effect", e); main.execute { problem = "The stamp couldn't be drawn on this camera." } }.apply {
         setOnDrawListener { frame -> drawStamp(frame.overlayCanvas, frame.sensorToBufferTransform, frame.size.width, frame.size.height); true }
     }
 
@@ -319,7 +321,7 @@ class CameraEngine(private val context: Context, val view: PreviewView) {
         main.execute { if (last == null) { last = pick.first; lastIsVideo = pick.third } }
     }
 
-    fun close() { recording?.stop(); provider?.unbindAll(); work.shutdown(); gl.looper.quitSafely() }
+    fun close() { recording?.stop(); provider?.unbindAll(); work.shutdown(); photoEffect.close(); videoEffect.close(); glThreads.forEach { it.quitSafely() } }
 
     companion object {
         const val TAG = "QuantiCam"

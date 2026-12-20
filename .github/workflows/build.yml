@@ -37,6 +37,8 @@ jobs:
   android-tour:
     needs: android
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     timeout-minutes: 45
     strategy:
       fail-fast: false
@@ -70,6 +72,13 @@ jobs:
             mkdir -p ../shots; adb pull /sdcard/Android/data/com.quantisheet.quanticam/files/shots ../shots || true; adb logcat -d > ../shots/logcat.txt || true
             grep -E "QuantiCam|AndroidRuntime|CameraX|OverlayEffect" ../shots/logcat.txt | tail -80 || true
             if [ -f ../failed ]; then exit 1; fi
+      - name: Keep the pictures on the shots-${{ matrix.name }} branch
+        if: always() && github.event_name != 'pull_request'
+        working-directory: shots
+        run: |
+          git init -q -b "shots-${{ matrix.name }}" && git add -A
+          git -c user.name="QuantiCam CI" -c user.email="ci@users.noreply.github.com" commit -qm "Pictures from run ${{ github.run_id }} (${{ github.sha }})"
+          git push -fq "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}" "HEAD:shots-${{ matrix.name }}"
       - if: always()
         uses: actions/upload-artifact@v4
         with:
@@ -81,6 +90,8 @@ jobs:
 
   ios:
     runs-on: macos-15
+    permissions:
+      contents: write
     timeout-minutes: 45
     defaults: { run: { working-directory: ios } }
     steps:
@@ -105,6 +116,13 @@ jobs:
           xcrun xcresulttool export attachments --path ../phone.xcresult --output-path ../shots/iphone || true
           xcrun xcresulttool export attachments --path ../pad.xcresult --output-path ../shots/ipad || true
           ls -R ../shots | head -50
+      - name: Keep the pictures on the shots-ios branch
+        if: always() && github.event_name != 'pull_request'
+        working-directory: shots
+        run: |
+          git init -q -b "shots-ios" && git add -A
+          git -c user.name="QuantiCam CI" -c user.email="ci@users.noreply.github.com" commit -qm "Pictures from run ${{ github.run_id }} (${{ github.sha }})"
+          git push -fq "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}" "HEAD:shots-ios"
       - if: always()
         uses: actions/upload-artifact@v4
         with:

@@ -93,7 +93,8 @@ class Tour {
 
     @Test fun tour() {
         Prefs.stamp(Stamp(note = "QuantiCam test"))
-        compose.waitUntil(15_000) { compose.activity.engine != null }
+        screen("0-start")
+        compose.waitUntil(20_000) { compose.activity.engine != null }
         Thread.sleep(4000)
         screen("1-photo")
         photo("2-back-photo")
