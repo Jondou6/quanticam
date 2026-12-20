@@ -29,7 +29,7 @@ struct CameraView: View {
         .sheet(isPresented: $settings, onDismiss: { cam.configure() }) { SettingsView().presentationDetents([.large]).presentationCornerRadius(26) }
         .onAppear { cam.start(); whereNow.follow(prefs.stamp.on && prefs.stamp.location) }
         .onChange(of: phase) { _, p in
-            if p == .background { if cam.recording { cam.stopVideo() }; cam.stop() }
+            if p == .background { if cam.recording { cam.stopVideo(cutOff: true) }; cam.stop() }
             if p == .active && cam.available { cam.configure() }
             whereNow.follow(p == .active && prefs.stamp.on && prefs.stamp.location)
         }

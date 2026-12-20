@@ -6,8 +6,24 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
-// Release signing comes from CI secrets; without them the release build is signed with the debug key.
-val keyFile = System.getenv("QC_KEYSTORE")?.let { file(it) }?.takeIf { it.exists() }
+// Release signing comes from the QC_KEYSTORE, QC_KEYSTORE_PASSWORD, QC_KEY_ALIAS and QC_KEY_PASSWORD environment
+// variables (CI secrets). A release build without all four stops with an error (the checkReleaseSigning task); it is
+// never signed with the debug key behind your back.
+//
+// Exception, for local test builds only: ./gradlew assembleRelease -PallowDebugSignedRelease=true signs the release
+// build with the debug key, and its version name ends in "-DEBUG-SIGNED" so it can't pass for a real release.
+// Such an APK can't be published to Google Play or update a properly signed install.
+val signingVars = listOf("QC_KEYSTORE", "QC_KEYSTORE_PASSWORD", "QC_KEY_ALIAS", "QC_KEY_PASSWORD")
+val keyFile = System.getenv("QC_KEYSTORE")?.takeIf { it.isNotBlank() }?.let { file(it) }
+val releaseSigningProblem: String? = run {
+    val missing = signingVars.filter { System.getenv(it).isNullOrBlank() }
+    when {
+        missing.isNotEmpty() -> "Release signing isn't set up: ${missing.joinToString(", ")} ${if (missing.size == 1) "is" else "are"} not set."
+        keyFile?.isFile != true -> "Release signing isn't set up: QC_KEYSTORE points to ${keyFile?.path}, which doesn't exist."
+        else -> null
+    }
+}
+val debugSignedReleaseAllowed = (findProperty("allowDebugSignedRelease") as String?)?.toBoolean() == true
 
 android {
     namespace = "com.quantisheet.quanticam"
@@ -23,7 +39,7 @@ android {
     }
 
     signingConfigs {
-        if (keyFile != null) create("release") {
+        if (releaseSigningProblem == null) create("release") {
             storeFile = keyFile
             storePassword = System.getenv("QC_KEYSTORE_PASSWORD")
             keyAlias = System.getenv("QC_KEY_ALIAS")
@@ -36,7 +52,12 @@ android {
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
-            signingConfig = if (keyFile != null) signingConfigs.getByName("release") else signingConfigs.getByName("debug")
+            signingConfig = when {
+                releaseSigningProblem == null -> signingConfigs.getByName("release")
+                debugSignedReleaseAllowed -> signingConfigs.getByName("debug")
+                else -> null // checkReleaseSigning stops the build before anything is packaged
+            }
+            if (releaseSigningProblem != null && debugSignedReleaseAllowed) versionNameSuffix = "-DEBUG-SIGNED"
         }
     }
 
@@ -45,6 +66,25 @@ android {
     testOptions { animationsDisabled = true }
     packaging { resources.excludes += "/META-INF/{AL2.0,LGPL2.1}" }
 }
+
+// Runs before every release build (assembleRelease, bundleRelease, installRelease...). Debug builds don't need it.
+val checkReleaseSigning by tasks.registering {
+    group = "verification"
+    description = "Stops a release build that has no release signing key."
+    val problem = releaseSigningProblem
+    val allowed = debugSignedReleaseAllowed
+    doLast {
+        when {
+            problem == null -> logger.lifecycle("Release signing: using the key in QC_KEYSTORE.")
+            allowed -> logger.warn("WARNING: $problem This release build is signed with the DEBUG key (-PallowDebugSignedRelease=true). For local testing only: don't publish it.")
+            else -> throw GradleException(
+                "$problem\nSet QC_KEYSTORE (path to the keystore file), QC_KEYSTORE_PASSWORD, QC_KEY_ALIAS and QC_KEY_PASSWORD. " +
+                    "For a local test build only, add -PallowDebugSignedRelease=true to sign it with the debug key."
+            )
+        }
+    }
+}
+tasks.matching { it.name == "preReleaseBuild" }.configureEach { dependsOn(checkReleaseSigning) }
 
 kotlin { compilerOptions { jvmTarget.set(JvmTarget.JVM_17) } }
 
