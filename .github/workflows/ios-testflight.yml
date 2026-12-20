@@ -1,0 +1,138 @@
+# Builds QuantiCam for iPhone and iPad, signs it for the App Store and uploads it to TestFlight.
+# Run it from the Actions tab (QuantiCam to TestFlight, Run workflow) once this file is on main,
+# push a tag like ios-v0.1, or change .github/run/ios on Claude's working branch.
+# Signing is the same as QuantiClip's: the App Store Connect API key alone (.github/scripts/asc_sign.py)
+# makes a fresh Apple Distribution certificate and App Store profile each run and revokes them at the end.
+# Before the first run: the app com.quantisheet.quanticam must exist in App Store Connect, and the
+# repository needs the secrets APPLE_TEAM_ID, ASC_KEY_ID, ASC_ISSUER_ID and ASC_KEY_P8 (the same values as Quanticast-mac).
+name: QuantiCam to TestFlight
+on:
+  workflow_dispatch:
+    inputs:
+      build_number:
+        description: 'Build number (leave empty to use this run number). Must be higher than the last upload.'
+        required: false
+  push:
+    tags: ['ios-v*']
+    branches: ['claude/**']
+    paths: ['.github/run/ios']
+permissions:
+  contents: read
+concurrency: { group: quanticam-testflight, cancel-in-progress: false }
+jobs:
+  upload:
+    # Built with Xcode 27 and the iOS 27 SDK (GitHub's xcode-27 image, macOS 27, Apple silicon).
+    runs-on: xcode-27
+    timeout-minutes: 60
+    env:
+      BUILD_NUMBER: ${{ inputs.build_number || github.run_number }}
+      ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+      ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+      APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check the secrets are there and write the key
+        env:
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+        run: |
+          miss=0
+          for n in APPLE_TEAM_ID ASC_KEY_ID ASC_ISSUER_ID ASC_KEY_P8; do
+            [ -n "${!n}" ] || { echo "::error::Missing repository secret $n"; miss=1; }
+          done
+          [ $miss = 0 ] || exit 1
+          echo "ASC_KEY_PATH=$RUNNER_TEMP/AuthKey.p8" >> "$GITHUB_ENV"
+          echo "KEYCHAIN=$RUNNER_TEMP/signing.keychain-db" >> "$GITHUB_ENV"
+          printf '%s\n' "$ASC_KEY_P8" > "$RUNNER_TEMP/AuthKey.p8"
+          mkdir -p ~/.appstoreconnect/private_keys && cp "$RUNNER_TEMP/AuthKey.p8" ~/.appstoreconnect/private_keys/AuthKey_$ASC_KEY_ID.p8
+          python3 -m pip install -q --break-system-packages pyjwt cryptography 2>/dev/null || python3 -m pip install -q pyjwt cryptography
+
+      - name: Make the Xcode project
+        run: |
+          xcodebuild -version
+          command -v xcodegen >/dev/null || brew install -q xcodegen
+          cd ios && xcodegen -q
+          echo "Version $(grep -o 'MARKETING_VERSION: "[^"]*"' project.yml), build $BUILD_NUMBER"
+
+      # Signed only locally here (that keeps the entitlements in the archive); the export re-signs it.
+      - name: Archive
+        run: |
+          set -o pipefail
+          xcodebuild archive \
+            -project ios/QuantiCam.xcodeproj -scheme QuantiCam -configuration Release \
+            -destination 'generic/platform=iOS' -archivePath "$RUNNER_TEMP/QuantiCam.xcarchive" \
+            DEVELOPMENT_TEAM="$APPLE_TEAM_ID" CURRENT_PROJECT_VERSION="$BUILD_NUMBER" \
+            CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY=- PROVISIONING_PROFILE_SPECIFIER= AD_HOC_CODE_SIGNING_ALLOWED=YES CODE_SIGNING_REQUIRED=NO \
+            2>&1 | tee archive.log | grep -E "error:|ARCHIVE (SUCCEEDED|FAILED)"
+
+      - name: Make this run's certificate and profiles
+        run: |
+          P12_PASSWORD=$(uuidgen); KPASS=$(uuidgen)
+          P12_PASSWORD=$P12_PASSWORD python3 .github/scripts/asc_sign.py setup
+          security create-keychain -p "$KPASS" "$KEYCHAIN"
+          security set-keychain-settings -lut 3600 "$KEYCHAIN"
+          security unlock-keychain -p "$KPASS" "$KEYCHAIN"
+          security import "$RUNNER_TEMP/signing/dist.p12" -k "$KEYCHAIN" -P "$P12_PASSWORD" -T /usr/bin/codesign -f pkcs12
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$KPASS" "$KEYCHAIN" >/dev/null
+          security list-keychains -d user -s "$KEYCHAIN" $(security list-keychains -d user | tr -d '"')
+          rm -f "$RUNNER_TEMP/signing/dist.p12"
+          security find-identity -v -p codesigning "$KEYCHAIN" | grep "Apple Distribution" || { echo "::error::The new Apple Distribution certificate is not usable in the keychain"; security find-identity -v "$KEYCHAIN"; exit 1; }
+
+      - name: Sign for the App Store
+        run: |
+          python3 - <<'EOF'
+          import json, os, plistlib
+          t = os.environ["RUNNER_TEMP"]
+          plistlib.dump({"method": "app-store-connect", "destination": "export", "teamID": os.environ["APPLE_TEAM_ID"],
+                         "signingStyle": "manual", "signingCertificate": "Apple Distribution",
+                         "provisioningProfiles": json.load(open(f"{t}/signing/profiles.json")),
+                         "uploadSymbols": True, "manageAppVersionAndBuildNumber": False}, open(f"{t}/ExportOptions.plist", "wb"))
+          EOF
+          set -o pipefail
+          xcodebuild -exportArchive -archivePath "$RUNNER_TEMP/QuantiCam.xcarchive" \
+            -exportOptionsPlist "$RUNNER_TEMP/ExportOptions.plist" -exportPath "$RUNNER_TEMP/export" \
+            2>&1 | tee export.log | grep -E "error:|EXPORT (SUCCEEDED|FAILED)"
+          ls "$RUNNER_TEMP"/export/*.ipa >/dev/null || { echo "::error::The export made no .ipa"; exit 1; }
+          mkdir "$RUNNER_TEMP/ipa" && unzip -q "$RUNNER_TEMP"/export/*.ipa -d "$RUNNER_TEMP/ipa"
+          codesign -dvv "$RUNNER_TEMP/ipa/Payload/QuantiCam.app" 2>&1 | grep -E "^(Authority|Identifier)=" | head -3
+
+      - name: Upload to TestFlight
+        run: |
+          echo "::notice::Signed .ipa is ready. Uploading."
+          IPA=$(ls "$RUNNER_TEMP"/export/*.ipa)
+          set +e
+          xcrun altool --upload-app -f "$IPA" -t ios --apiKey "$ASC_KEY_ID" --apiIssuer "$ASC_ISSUER_ID" > upload.out 2>&1
+          rc=$?; set -e
+          if [ $rc != 0 ]; then
+            grep -vE "^\s*$" upload.out | grep -iE "error|fail|invalid|reason|message|already|ITMS|=" | cut -c1-500 | head -25 | while IFS= read -r l; do echo "::error title=upload::$l"; done
+            tail -c 1200 upload.out | tr '\n' ' ' | sed 's/^/::error title=upload (end of output)::/'; echo
+            exit 1
+          fi
+          tail -5 upload.out
+          echo "::notice::Uploaded QuantiCam build $BUILD_NUMBER to TestFlight. It shows in App Store Connect after Apple finishes processing (usually 5 to 30 minutes)."
+
+      - if: failure()
+        name: Show what went wrong
+        run: |
+          [ -d "$RUNNER_TEMP/QuantiCam.xcarchive" ] && echo "::error::Reached: archive done" || echo "::error::Stopped before the archive was made"
+          [ -f "$RUNNER_TEMP/signing/profiles.json" ] && echo "::error::Reached: certificate and profiles made" || true
+          ls "$RUNNER_TEMP"/export/*.ipa >/dev/null 2>&1 && echo "::error::Reached: signed .ipa made" || true
+          [ -f upload.out ] && echo "::error::Reached: upload tried" || true
+          for f in archive.log export.log; do [ -f "$f" ] && grep -E "error:|Error |failed|FAILED|not found|No profiles|permission" "$f" | sort -u | head -15 | while IFS= read -r l; do echo "::error title=$f::${l:0:400}"; done; done
+          true
+
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: QuantiCam-iOS-TestFlight-logs
+          path: |
+            archive.log
+            export.log
+            upload.out
+
+      - if: always()
+        name: Revoke this run's certificate and remove the key
+        run: |
+          [ -f "${ASC_KEY_PATH:-/nonexistent}" ] && python3 .github/scripts/asc_sign.py cleanup || true
+          security delete-keychain "$KEYCHAIN" 2>/dev/null || true
+          rm -rf "$ASC_KEY_PATH" ~/.appstoreconnect "$RUNNER_TEMP/signing"

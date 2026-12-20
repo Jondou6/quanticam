@@ -25,3 +25,14 @@ stamp is in the saved pixels), and on an iPhone and an iPad simulator. The debug
 video frames and videos are under the run's Artifacts.
 
 On a computer: `cd android && ./gradlew assembleDebug`, or `cd ios && xcodegen generate && open QuantiCam.xcodeproj`.
+
+## TestFlight
+
+`.github/workflows/ios-testflight.yml` archives the iPhone/iPad app, signs it and uploads it to TestFlight. It needs:
+
+1. The QuantiCam app record in App Store Connect (bundle ID `com.quantisheet.quanticam`, already registered).
+2. Four repository secrets, the same values the Quanticast repo uses: `APPLE_TEAM_ID`, `ASC_KEY_ID`, `ASC_ISSUER_ID`,
+   `ASC_KEY_P8`.
+
+Run it from the Actions tab ("QuantiCam to TestFlight"), by pushing an `ios-v*` tag, or by changing `.github/run/ios`
+on a `claude/` branch.
