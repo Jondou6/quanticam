@@ -14,6 +14,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -51,6 +52,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -86,7 +88,8 @@ fun SettingsSheet(open: Boolean, askLocation: () -> Unit, onClose: () -> Unit) {
             val shape = RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp)
             Column(
                 Modifier.statusBarsPadding().padding(top = 24.dp).fillMaxSize().clip(shape).background(P.card).border(BorderStroke(0.75.dp, P.hairline), shape)
-                    .clickable(remember { MutableInteractionSource() }, null) {},
+                    // Keeps taps off the camera behind. Not clickable(), which would make a screen reader read the whole sheet as one button.
+                    .pointerInput(Unit) { detectTapGestures {} },
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 Box(Modifier.padding(top = 10.dp, bottom = 4.dp).size(36.dp, 5.dp).clip(CircleShape).background(P.faint))

@@ -12,7 +12,7 @@ final class AutoUpload: NSObject, ObservableObject {
     static let shared = AutoUpload(demo: ProcessInfo.processInfo.arguments.contains("-demo-upload"))
 
     /// The public Dropbox app key, from dropbox.com/developers/apps. Empty leaves auto-upload out of the app.
-    static let appKey = ""
+    static let appKey = "zl0kmjc0snr1rhf"
 
     let offered: Bool
     @Published private(set) var on = false { didSet { d.set(on, forKey: "upload.on") } }

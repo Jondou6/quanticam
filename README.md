@@ -29,10 +29,13 @@ Photos are saved to the gallery first, then queued on disk and sent by WorkManag
 (iOS), so uploads survive a lost connection, the app closing and a restart. The folder is fixed when a photo is taken.
 Sign-in is on Dropbox's own page (OAuth with PKCE); the lasting token is kept in the Android Keystore or the iOS Keychain.
 
-It needs a Dropbox app key, which is public (there is no secret in the app). **Without a key the setting is left out of the
-app.** Register the app at dropbox.com/developers/apps: scoped access, Full Dropbox; permissions `account_info.read`,
-`files.metadata.read` and `files.content.write`; public clients allowed; redirect URI `db-<app key>://oauth`. Then put the key in
-`android/gradle.properties` (`quanticam.dropboxKey`) and `ios/QuantiCam/Upload/AutoUpload.swift` (`appKey`).
+It uses the "QuantiCam" app registered at dropbox.com/developers/apps: scoped access, Full Dropbox; permissions
+`account_info.read`, `files.metadata.read` and `files.content.write`; public clients allowed; redirect URI `db-<app key>://oauth`.
+The app key is public (there is no secret in the app) and is set in `android/gradle.properties` (`quanticam.dropboxKey`) and
+`ios/QuantiCam/Upload/AutoUpload.swift` (`appKey`). With an empty key the setting is left out of the app.
+
+**While the Dropbox app is in Development status, only the account that registered it can sign in.** Turn on "Enable
+additional users" for staff testing, and apply for production before a public release.
 
 The tests use a stand-in for Dropbox: a small server on the emulator, and a `URLProtocol` on the simulator
 (`-demo-upload`). Neither proves a real Dropbox account works; check that by hand on a phone before a release. Before that
