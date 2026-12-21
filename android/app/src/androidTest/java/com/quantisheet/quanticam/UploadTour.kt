@@ -85,11 +85,15 @@ class UploadTour {
     private fun waitFor(tag: String) = compose.waitUntil(15_000) { compose.onAllNodesWithTag(tag).fetchSemanticsNodes().isNotEmpty() }
 
     private fun seesText(t: String) = compose.waitUntil(15_000) { runCatching { compose.onNodeWithText(t).assertExists() }.isSuccess }
-    /** The keyboard must not be left over the camera. */
-    private fun keyboardGone() = compose.waitUntil(10_000) {
-        var up = true
-        ins.runOnMainSync { up = ViewCompat.getRootWindowInsets(compose.activity.window.decorView)?.isVisible(WindowInsetsCompat.Type.ime()) == true }
-        !up
+    /** The keyboard must go away and stay away, not come back for another field. */
+    private fun keyboardGone() {
+        fun up(): Boolean {
+            var up = true
+            ins.runOnMainSync { up = ViewCompat.getRootWindowInsets(compose.activity.window.decorView)?.isVisible(WindowInsetsCompat.Type.ime()) == true }
+            return up
+        }
+        compose.waitUntil(10_000) { !up() }
+        repeat(10) { Thread.sleep(200); compose.waitForIdle(); assertEquals("the keyboard came back", false, up()) }
     }
 
     @After fun tidy() { ins.runOnMainSync { AutoUpload.signOut(); AutoUpload.standIn = null }; dropbox.close(); quantiLink.close() }
@@ -167,7 +171,7 @@ class UploadTour {
         // Only places that take files are listed, and one of them has to be opened before it can be picked.
         compose.onNodeWithTag("upload-folder").performClick(); seesText("Jobs")
         compose.onNodeWithText("Read only").assertDoesNotExist()
-        compose.onNodeWithTag("folder-use").assertIsNotEnabled(); screen("10-places")
+        compose.onNodeWithTag("folder-use").assertIsNotEnabled(); keyboardGone(); screen("10-places")
         compose.onNodeWithText("Jobs").performClick(); seesText("12 Main St")
         compose.onNodeWithText("12 Main St").performClick(); seesText("Upload to 12 Main St"); seesText("No folders in here")
         compose.onNodeWithTag("folder-use").performClick()

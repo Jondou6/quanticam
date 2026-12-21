@@ -47,6 +47,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.focusTarget
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
@@ -92,7 +93,9 @@ fun SettingsSheet(open: Boolean, askLocation: () -> Unit, onClose: () -> Unit) {
                     .pointerInput(Unit) { detectTapGestures {} },
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                Box(Modifier.padding(top = 10.dp, bottom = 4.dp).size(36.dp, 5.dp).clip(CircleShape).background(P.faint))
+                // Android 8 always gives focus to the first thing that takes it. Without this that is the note, and its keyboard
+                // would open by itself whenever the folder or connect screen closes.
+                Box(Modifier.focusTarget().padding(top = 10.dp, bottom = 4.dp).size(36.dp, 5.dp).clip(CircleShape).background(P.faint))
                 var picking by remember { mutableStateOf(false) }
                 var connecting by remember { mutableStateOf(false) }
                 Box {
