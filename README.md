@@ -39,8 +39,8 @@ in QuantiLink, so it should be made for QuantiCam alone, and it can be disconnec
 The app key is public (there is no secret in the app) and is set in `android/gradle.properties` (`quanticam.dropboxKey`) and
 `ios/QuantiCam/Upload/AutoUpload.swift` (`appKey`). With an empty key Dropbox is left out of the app.
 
-**While the Dropbox app is in Development status, only the account that registered it can sign in.** Turn on "Enable
-additional users" for staff testing, and apply for production before a public release.
+The Dropbox app is in Development status with additional users enabled, so up to 500 Dropbox accounts can sign in, which
+covers staff testing. **Apply for production before a public release.**
 
 The tests use stand-ins for both: a small server on the emulator, and a `URLProtocol` on the simulator (`-demo-upload`).
 Neither proves a real account works; check that by hand on a phone before a release. To run the Android client against a
