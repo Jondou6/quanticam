@@ -31,6 +31,7 @@ struct CameraView: View {
         .onChange(of: phase) { _, p in
             if p == .background { if cam.recording { cam.stopVideo(cutOff: true) }; cam.stop() }
             if p == .active && cam.available { cam.configure() }
+            if p == .active { AutoUpload.shared.opened() }
             whereNow.follow(p == .active && prefs.stamp.on && prefs.stamp.location)
         }
     }
@@ -121,6 +122,7 @@ struct CameraView: View {
             .disabled(cam.recording)
             HStack {
                 Thumb(image: cam.lastThumb, isVideo: cam.lastIsVideo, turn: turn)
+                    .overlay(alignment: .topTrailing) { UploadBadge() }
                     .frame(maxWidth: .infinity, alignment: .leading)
                 Shutter(video: video, recording: cam.recording, busy: cam.busy) {
                     UIImpactFeedbackGenerator(style: .medium).impactOccurred()

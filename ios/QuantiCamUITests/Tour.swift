@@ -98,4 +98,35 @@ final class Tour: XCTestCase {
         sleep(1); keep(app, "7-stamp-off")
         app.buttons["stamp-chip"].tap()
     }
+
+    /// Auto-upload's screens, with a pretend Dropbox inside the app.
+    func testUpload() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-demo", "-demo-upload"]
+        app.launch()
+        XCTAssertTrue(app.buttons["shutter"].waitForExistence(timeout: 40))
+        if app.buttons["mode-photo"].exists { app.buttons["mode-photo"].tap() }
+        app.buttons["shutter"].tap()
+        sleep(3)
+
+        openSettings(app)
+        let folder = app.buttons["upload-folder"], status = app.staticTexts["upload-status"]
+        for _ in 0..<6 where !(status.exists && status.isHittable && folder.isHittable) { app.swipeUp(); sleep(1) }
+        XCTAssertEqual(status.label, "Everything is uploaded")
+        keep(app, "8-upload-settings")
+
+        folder.tap()
+        XCTAssertTrue(app.buttons["folder-Jobs"].waitForExistence(timeout: 10))
+        sleep(1); keep(app, "9-upload-folders")
+        app.buttons["folder-Jobs"].tap()
+        XCTAssertTrue(app.staticTexts["No folders in here"].waitForExistence(timeout: 10))
+        app.buttons["folder-new"].tap()
+        let name = app.textFields["folder-name"]
+        XCTAssertTrue(name.waitForExistence(timeout: 5)); name.tap(); name.typeText("12 Main St")
+        app.buttons["folder-create"].tap()
+        XCTAssertTrue(app.buttons["Upload to 12 Main St"].waitForExistence(timeout: 10) || app.staticTexts["Upload to 12 Main St"].exists)
+        sleep(1); keep(app, "10-upload-new-folder")
+        app.buttons["folder-use"].tap()
+        XCTAssertTrue(app.staticTexts["/Jobs/12 Main St"].waitForExistence(timeout: 10) || folder.label.contains("/Jobs/12 Main St"))
+    }
 }
