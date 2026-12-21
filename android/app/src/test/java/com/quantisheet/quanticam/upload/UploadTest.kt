@@ -100,6 +100,43 @@ class UploadTest {
         }
     }.use { d -> assertEquals(listOf("Alpha", "beta"), Dropbox("k", Memory(), d.hosts).folders("").map { it.name }) }
 
+    // ---- QuantiLink ----
+
+    @Test fun quantiLinkAddressesMustBeHttps() {
+        assertEquals("https://consensusportal.com", QuantiLink.address(" ConsensusPortal.com/ "))
+        assertEquals("https://files.example.com:8443", QuantiLink.address("https://files.example.com:8443/#/home"))
+        for (bad in listOf("http://consensusportal.com", "", "not an address", "https://a@evil.com")) assertNull(bad, QuantiLink.address(bad))
+    }
+
+    @Test fun quantiLinkUploadsIntoTheFolderByItsId() = FakeDropbox { 200 to """{"file":{}}""" }.use { d ->
+        QuantiLink(d.hosts.api, "qlt_x").upload("sp-1/fo_2", "QuantiCam 2026-12-20 16-51-07.jpg", 0, jpeg)
+        val up = d.seen.single()
+        assertEquals("/api/v1/files?space=sp-1&parent=fo_2&path=QuantiCam+2026-12-20+16-51-07.jpg", up.path)
+        assertEquals("Bearer qlt_x", up.headers["authorization"]); assertEquals("image/jpeg", up.headers["content-type"])
+        assertArrayEquals(jpeg, up.body)
+    }
+
+    @Test fun quantiLinkFailuresAreSortedByWhatToDo() {
+        for ((code, kind) in listOf(401 to UploadProblem.SignInAgain::class.java, 403 to UploadProblem.Refused::class.java, 423 to UploadProblem.Refused::class.java,
+            507 to UploadProblem.Refused::class.java, 429 to UploadProblem.TryLater::class.java, 502 to UploadProblem.TryLater::class.java))
+            FakeDropbox { code to """{"error":"Said by QuantiLink"}""" }.use { d -> assertThrows(kind) { QuantiLink(d.hosts.api, "k").upload("s", "a.jpg", 0, jpeg) } }
+    }
+
+    /** Against a real QuantiLink server: set QUANTILINK_TEST_URL and QUANTILINK_TEST_KEY to a throwaway one. Skipped otherwise. */
+    @Test fun aRealQuantiLinkTakesAPhoto() {
+        val url = System.getenv("QUANTILINK_TEST_URL"); org.junit.Assume.assumeTrue(url != null)
+        val q = QuantiLink(url!!, System.getenv("QUANTILINK_TEST_KEY")!!.trim())
+        val a = q.account(); assertTrue(a.label, "@" in a.label)
+        val job = q.createFolder(a.home.path, "Café ${System.nanoTime()}")
+        assertTrue(job in q.folders(a.home.path))
+        val inner = q.createFolder(job.path, "Roof"); assertEquals(listOf(inner), q.folders(job.path))
+        repeat(2) { q.upload(inner.path, "QuantiCam 2026-12-20 16-51-07.jpg", 0, jpeg) }
+        val files = JSONObject(java.net.URL("$url/api/v1/folders?space=${inner.path.replace("/", "&parent=")}").openConnection().run { setRequestProperty("Authorization", "Bearer ${System.getenv("QUANTILINK_TEST_KEY")!!.trim()}"); getInputStream().bufferedReader().readText() }).getJSONArray("files")
+        assertEquals(1, files.length()); assertEquals(jpeg.size, files.getJSONObject(0).getInt("size")); assertEquals(1, files.getJSONObject(0).getInt("version"))
+        assertThrows(UploadProblem.Refused::class.java) { q.upload(a.home.path + "/gone", "a.jpg", 0, jpeg) }
+        assertThrows(UploadProblem.SignInAgain::class.java) { QuantiLink(url, "wrong").account() }
+    }
+
     // ---- The queue ----
 
     private fun photo(n: Int) = Waiting("content://p/$n", "$n.jpg", n.toLong(), "/f")

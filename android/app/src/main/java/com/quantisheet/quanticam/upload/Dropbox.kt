@@ -1,10 +1,6 @@
 package com.quantisheet.quanticam.upload
 
-import org.json.JSONException
 import org.json.JSONObject
-import java.io.IOException
-import java.net.HttpURLConnection
-import java.net.URL
 import java.net.URLEncoder
 import java.security.MessageDigest
 import java.security.SecureRandom
@@ -142,7 +138,7 @@ class Dropbox(private val appKey: String, private val store: Store, private val 
     }
 
     private fun failure(r: Reply): UploadProblem {
-        val why = r.summary()
+        val why = r.field("error_summary")
         return when {
             r.code == 429 || r.code >= 500 -> UploadProblem.TryLater("Dropbox is busy.")
             "too_many_write_operations" in why || "too_many_requests" in why -> UploadProblem.TryLater("Dropbox is busy.")
@@ -155,25 +151,7 @@ class Dropbox(private val appKey: String, private val store: Store, private val 
         }
     }
 
-    private class Reply(val code: Int, val text: String) {
-        fun json() = try { JSONObject(text) } catch (e: JSONException) { throw UploadProblem.TryLater("Dropbox sent an answer QuantiCam couldn't read.", e) }
-        fun summary() = try { JSONObject(text).optString("error_summary") } catch (_: JSONException) { "" }
-    }
-
-    private fun request(url: String, headers: Map<String, String>, body: ByteArray): Reply {
-        try {
-            val c = URL(url).openConnection() as HttpURLConnection
-            try {
-                c.requestMethod = "POST"; c.connectTimeout = 20_000; c.readTimeout = 60_000; c.doOutput = true; c.instanceFollowRedirects = false
-                headers.forEach { (k, v) -> c.setRequestProperty(k, v) }
-                c.setFixedLengthStreamingMode(body.size)
-                c.outputStream.use { it.write(body) }
-                val code = c.responseCode
-                val stream = if (code in 200..299) c.inputStream else c.errorStream
-                return Reply(code, stream?.use { it.readBytes().toString(Charsets.UTF_8) } ?: "")
-            } finally { c.disconnect() }
-        } catch (e: IOException) { throw UploadProblem.TryLater("No connection to Dropbox.", e) }
-    }
+    private fun request(url: String, headers: Map<String, String>, body: ByteArray) = http(name, "POST", url, headers, body)
 
     companion object {
         const val SIGN_IN = "Sign in to Dropbox again to keep uploading."

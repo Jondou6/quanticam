@@ -24,6 +24,9 @@ import java.io.FileNotFoundException
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 
+/** Where photos can go. */
+enum class Cloud(val label: String) { Dropbox("Dropbox"), QuantiLink("QuantiLink") }
+
 /**
  * Auto-upload: when it is on, every photo also goes to a folder the person picked. Off until they turn it on and sign in.
  *
@@ -35,11 +38,15 @@ object AutoUpload {
     private lateinit var sp: SharedPreferences
     private lateinit var queue: Queue
     private lateinit var vault: Vault
-    lateinit var dropbox: Dropbox; private set
+    private lateinit var dropbox: Dropbox
+    private var quantiLink: QuantiLink? = null
     private val work = Executors.newSingleThreadExecutor()
 
-    /** False in a build made without a Dropbox app key: the setting isn't shown at all. */
-    var offered by mutableStateOf(false); private set
+    /** False in a build made without a Dropbox app key. */
+    var dropboxOffered by mutableStateOf(false); private set
+    var cloud by mutableStateOf(Cloud.Dropbox); private set
+    /** The service in use, for browsing its folders. */
+    val service: Service get() = if (cloud == Cloud.QuantiLink) quantiLink ?: QuantiLink(QuantiLink.HOME, "") else dropbox
     var on by mutableStateOf(false); private set
     var wifiOnly by mutableStateOf(false); private set
     /** The signed-in account's email, or null when signed out. */
@@ -49,6 +56,8 @@ object AutoUpload {
     var waiting by mutableIntStateOf(0); private set
     /** Something the person needs to know or fix, in words for the screen. */
     var problem by mutableStateOf<String?>(null); private set
+    /** True when [problem] is that the sign-in no longer works. */
+    val signInNeeded get() = account != null && (problem == Dropbox.SIGN_IN || problem == QuantiLink.SIGN_IN)
 
     @Synchronized fun init(c: Context) {
         if (::app.isInitialized) return
@@ -57,10 +66,12 @@ object AutoUpload {
         queue = Queue(File(ctx.filesDir, "uploads.json"))
         vault = Vault(ctx)
         dropbox = Dropbox(BuildConfig.DROPBOX_KEY, vault)
-        offered = BuildConfig.DROPBOX_KEY.isNotEmpty()
+        dropboxOffered = BuildConfig.DROPBOX_KEY.isNotEmpty()
+        cloud = if (sp.getString("cloud", null) == Cloud.QuantiLink.name) Cloud.QuantiLink else Cloud.Dropbox
+        if (cloud == Cloud.QuantiLink) quantiLink = QuantiLink(vault.quantiLinkServer ?: QuantiLink.HOME, vault.quantiLinkKey ?: "")
         on = sp.getBoolean("on", false); wifiOnly = sp.getBoolean("wifiOnly", false)
         account = sp.getString("account", null)
-        folder = sp.getString("folder", null)?.let { Folder(sp.getString("folderName", null) ?: it, it) }
+        folder = sp.getString("folder", null)?.let { Folder(sp.getString("folderName", null) ?: it, it, sp.getString("folderShown", null) ?: it) }
         problem = sp.getString("problem", null)
         waiting = queue.all().size
         app = ctx
@@ -70,7 +81,7 @@ object AutoUpload {
 
     fun turn(v: Boolean) { on = v; sp.edit().putBoolean("on", v).apply(); if (v) kick() else WorkManager.getInstance(app).cancelUniqueWork(WORK) }
     fun wifiOnly(v: Boolean) { wifiOnly = v; sp.edit().putBoolean("wifiOnly", v).apply(); kick(restart = true) }
-    fun folder(f: Folder) { folder = f; sp.edit().putString("folder", f.path).putString("folderName", f.name).apply() }
+    fun folder(f: Folder) { folder = f; sp.edit().putString("folder", f.path).putString("folderName", f.name).putString("folderShown", f.shown).apply() }
     private fun say(p: String?) { problem = p; sp.edit().putString("problem", p).apply() }
 
     // ---- Sign-in ----
@@ -94,13 +105,7 @@ object AutoUpload {
         work.execute {
             try {
                 dropbox.finishSignIn(code, verifier, REDIRECT)
-                val a = dropbox.account()
-                // Photos left over from another account must not land in this one.
-                if (account != null && account != a.label) { queue.clear(); folder = null }
-                account = a.label; sp.edit().putString("account", a.label).apply()
-                if (folder == null) folder(a.home)
-                waiting = queue.all().size
-                say(null); turn(true)
+                connected(Cloud.Dropbox, dropbox.account())
             } catch (e: UploadProblem) {
                 Log.w(CameraEngine.TAG, "sign-in", e)
                 say(if (e is UploadProblem.TryLater) "Couldn't reach Dropbox. Check the connection and sign in again." else "Dropbox sign-in didn't finish. Try again.")
@@ -108,12 +113,45 @@ object AutoUpload {
         }
     }
 
+    /** Connects to QuantiLink with a key the person made there. [done] gets what went wrong, or null, on a background thread. */
+    fun connectQuantiLink(address: String, key: String, done: (String?) -> Unit) {
+        val server = standIn ?: QuantiLink.address(address) ?: return done("That isn't a web address QuantiCam can use. It should look like consensusportal.com.")
+        val tidy = key.filterNot { it.isWhitespace() }
+        if (tidy.any { it.code !in 0x21..0x7E }) return done("That key has characters a QuantiLink key can't have. Copy it again.")
+        signingIn = true
+        work.execute {
+            try {
+                val q = QuantiLink(server, tidy); val a = q.account()
+                vault.quantiLinkServer = server; vault.quantiLinkKey = tidy; quantiLink = q
+                connected(Cloud.QuantiLink, a)
+                done(null)
+            } catch (e: UploadProblem) {
+                Log.w(CameraEngine.TAG, "QuantiLink", e)
+                done(if (e is UploadProblem.SignInAgain) "QuantiLink didn't accept that key. Check that you copied all of it." else e.message)
+            } finally { signingIn = false }
+        }
+    }
+
+    private fun connected(to: Cloud, a: Account) {
+        // Photos left over from another account must not land in this one.
+        if (cloud != to || (account != null && account != a.label)) { queue.clear(); folder = null }
+        cloud = to; account = a.label
+        sp.edit().putString("cloud", to.name).putString("account", a.label).apply()
+        if (folder == null) folder(if (to == Cloud.QuantiLink) a.home.copy(shown = a.home.name) else a.home)
+        waiting = queue.all().size
+        say(null); turn(true)
+    }
+
     /** Signs out and forgets what was waiting. The photos themselves stay in the gallery. */
     fun signOut() {
         turn(false)
         account = null; folder = null; waiting = 0
         sp.edit().clear().apply(); wifiOnly = false; problem = null
-        work.execute { queue.clear(); dropbox.signOut() }
+        val was = cloud
+        work.execute {
+            queue.clear()
+            if (was == Cloud.Dropbox) dropbox.signOut() else { vault.quantiLinkKey = null; vault.quantiLinkServer = null; quantiLink = null }
+        }
     }
 
     // ---- Sending ----
@@ -147,7 +185,7 @@ object AutoUpload {
         if (!on || account == null) return Pass.Done
         sending = true
         try {
-            queue.send(dropbox, ::read, { keepGoing().also { waiting = queue.all().size } }, ::say)
+            queue.send(service, ::read, { keepGoing().also { waiting = queue.all().size } }, ::say)
         } finally { sending = false; waiting = queue.all().size }
     }
 
@@ -155,12 +193,15 @@ object AutoUpload {
         catch (_: FileNotFoundException) { null }
         catch (e: SecurityException) { Log.w(CameraEngine.TAG, "can't read ${w.name}", e); null }
 
+    /** For the emulator tests: the address of a stand-in for QuantiLink on this phone, used whatever is typed. */
+    @androidx.annotation.VisibleForTesting var standIn: String? = null
+
     /** For the emulator tests: a stand-in for Dropbox on this phone. */
     @androidx.annotation.VisibleForTesting
     fun pretend(hosts: Dropbox.Hosts, refreshToken: String, who: String, to: Folder) {
         vault.refreshToken = refreshToken; vault.teamRoot = null
         dropbox = Dropbox("test", vault, hosts)
-        offered = true; account = who; folder(to); say(null); turn(true)
+        dropboxOffered = true; cloud = Cloud.Dropbox; account = who; folder(to); say(null); turn(true)
     }
 
     private const val WORK = "auto-upload"

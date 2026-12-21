@@ -94,9 +94,11 @@ fun SettingsSheet(open: Boolean, askLocation: () -> Unit, onClose: () -> Unit) {
             ) {
                 Box(Modifier.padding(top = 10.dp, bottom = 4.dp).size(36.dp, 5.dp).clip(CircleShape).background(P.faint))
                 var picking by remember { mutableStateOf(false) }
+                var connecting by remember { mutableStateOf(false) }
                 Box {
-                    SettingsBody(askLocation, pickFolder = { picking = true }, onClose)
+                    SettingsBody(askLocation, pickFolder = { picking = true }, connect = { connecting = true }, onClose)
                     FolderPicker(picking) { picking = false }
+                    QuantiLinkConnect(connecting) { connecting = false }
                 }
             }
         }
@@ -104,7 +106,7 @@ fun SettingsSheet(open: Boolean, askLocation: () -> Unit, onClose: () -> Unit) {
 }
 
 @Composable
-private fun SettingsBody(askLocation: () -> Unit, pickFolder: () -> Unit, onClose: () -> Unit) {
+private fun SettingsBody(askLocation: () -> Unit, pickFolder: () -> Unit, connect: () -> Unit, onClose: () -> Unit) {
     run {
         val s = Prefs.stamp
         fun set(f: (Stamp) -> Stamp) = Prefs.stamp(f(Prefs.stamp))
@@ -164,7 +166,7 @@ private fun SettingsBody(askLocation: () -> Unit, pickFolder: () -> Unit, onClos
             NoteField(s.note) { t -> set { it.copy(note = t.take(60)) } }
             Text("A line above the date, such as a job, site or name.", style = Type.footnote, color = P.soft, modifier = Modifier.padding(start = 6.dp, top = 8.dp))
 
-            if (AutoUpload.offered) UploadSection(pickFolder)
+            UploadSection(pickFolder, connect)
 
             SectionLabel("Camera")
             Group {
@@ -177,7 +179,7 @@ private fun SettingsBody(askLocation: () -> Unit, pickFolder: () -> Unit, onClos
 
             Text(
                 "Photos are saved to Pictures/QuantiCam and videos to Movies/QuantiCam, so they appear in Google Photos and your gallery. " +
-                    if (AutoUpload.offered) "Nothing is uploaded unless you turn on auto-upload, and then only photos, straight to your own Dropbox." else "Nothing is uploaded.",
+                    "Nothing is uploaded unless you turn on auto-upload, and then only photos, straight to the folder you picked.",
                 style = Type.footnote, color = P.faint, modifier = Modifier.padding(start = 6.dp, end = 6.dp, top = 22.dp),
             )
         }

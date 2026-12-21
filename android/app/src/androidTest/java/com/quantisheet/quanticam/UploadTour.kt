@@ -4,6 +4,7 @@ import android.Manifest
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.os.Build
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
@@ -11,6 +12,9 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTextReplacement
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.rule.GrantPermissionRule
@@ -22,14 +26,15 @@ import org.junit.After
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.File
 
 /**
- * Auto-upload from shutter to server on an emulator. Dropbox is played by a small server on the phone itself, so this
- * proves the queue, the background work and the screens, but not a real Dropbox account.
+ * Auto-upload from shutter to server on an emulator. Dropbox and QuantiLink are played by a small server on the phone
+ * itself, so this proves the queue, the background work and the screens, but not a real account.
  */
 @RunWith(AndroidJUnit4::class)
 class UploadTour {
@@ -40,7 +45,7 @@ class UploadTour {
 
     private val ins = InstrumentationRegistry.getInstrumentation()
     private val ctx = ins.targetContext
-    private val shots = File(ctx.getExternalFilesDir(null), "shots-upload").apply { deleteRecursively(); mkdirs() }
+    private val shots = File(ctx.getExternalFilesDir(null), "shots-upload").apply { mkdirs() }
     private val engine get() = compose.activity.engine!!
     @Volatile private var busy = false
 
@@ -53,6 +58,17 @@ class UploadTour {
                     .map { n -> JSONObject().put(".tag", "folder").put("name", n).put("path_display", "/$n") })).toString()
             "/2/files/create_folder_v2" -> JSONObject(it.text).getString("path").let { p -> 200 to """{"metadata":{"name":"${p.substringAfterLast('/')}","path_display":"$p"}}""" }
             else -> 200 to "null"
+        }
+    }
+    private val quantiLink = FakeDropbox {
+        when {
+            it.headers["authorization"] != "Bearer qlt_good" -> 401 to """{"error":"Not signed in"}"""
+            it.path == "/api/v1/me" -> 200 to """{"id":"u1","name":"Ann","email":"ann@example.com"}"""
+            it.path == "/api/v1/destinations" -> 200 to """{"destinations":[{"id":"s1","name":"My files","canUpload":true},{"id":"s2","name":"Jobs","canUpload":true},{"id":"s3","name":"Read only","canUpload":false}]}"""
+            it.path == "/api/v1/folders?space=s2" -> 200 to """{"folders":[{"id":"f1","name":"12 Main St"},{"id":"f2","name":"40 Oak Ave"}],"files":[]}"""
+            it.path.startsWith("/api/v1/folders?") -> 200 to """{"folders":[],"files":[]}"""
+            it.path.startsWith("/api/v1/files?") -> 200 to """{"file":{"id":"x"}}"""
+            else -> 404 to """{"error":"Item not found"}"""
         }
     }
 
@@ -68,7 +84,15 @@ class UploadTour {
     }
     private fun waitFor(tag: String) = compose.waitUntil(15_000) { compose.onAllNodesWithTag(tag).fetchSemanticsNodes().isNotEmpty() }
 
-    @After fun tidy() { ins.runOnMainSync { AutoUpload.signOut() }; dropbox.close() }
+    private fun seesText(t: String) = compose.waitUntil(15_000) { runCatching { compose.onNodeWithText(t).assertExists() }.isSuccess }
+    /** The keyboard must not be left over the camera. */
+    private fun keyboardGone() = compose.waitUntil(10_000) {
+        var up = true
+        ins.runOnMainSync { up = ViewCompat.getRootWindowInsets(compose.activity.window.decorView)?.isVisible(WindowInsetsCompat.Type.ime()) == true }
+        !up
+    }
+
+    @After fun tidy() { ins.runOnMainSync { AutoUpload.signOut(); AutoUpload.standIn = null }; dropbox.close(); quantiLink.close() }
 
     @Test fun photosGoToTheChosenFolder() {
         compose.waitUntil(20_000) { compose.activity.engine != null }
@@ -99,6 +123,7 @@ class UploadTour {
         compose.waitUntil(15_000) { runCatching { compose.onNodeWithText("Upload to 12 Main St").assertExists(); compose.onNodeWithText("No folders in here").assertExists() }.isSuccess }
         compose.onNodeWithTag("folder-use").performClick()
         compose.waitUntil(5_000) { AutoUpload.folder?.path == "/Jobs/12 Main St" }
+        keyboardGone()
         compose.onNodeWithTag("done").performScrollTo().performClick(); Thread.sleep(2500)
 
         // Dropbox can't be reached: the photo waits, then goes when things are tried again.
@@ -116,5 +141,45 @@ class UploadTour {
         ins.runOnMainSync { AutoUpload.turn(false) }
         shoot(); Thread.sleep(4000)
         assertEquals(n, uploads().size); assertEquals(0, AutoUpload.waiting)
+    }
+
+    @Test fun photosGoToQuantiLink() {
+        compose.waitUntil(20_000) { compose.activity.engine != null }
+        ins.runOnMainSync { AutoUpload.standIn = quantiLink.hosts.api }
+        Thread.sleep(6000)
+        compose.onNodeWithTag("settings").performClick()
+        compose.onNodeWithTag("upload-status").performScrollTo(); screen("6-signed-out")
+        compose.onNodeWithTag("upload-quantilink").performClick(); waitFor("quantilink-key")
+        screen("7-connect")
+
+        // A wrong key says so and connects nothing.
+        compose.onNodeWithTag("quantilink-key").performTextInput("qlt_bad")
+        compose.onNodeWithTag("quantilink-go").performClick(); waitFor("quantilink-problem")
+        assertNull(AutoUpload.account); keyboardGone(); screen("8-wrong-key")
+
+        compose.onNodeWithTag("quantilink-key").performTextReplacement("qlt_good")
+        compose.onNodeWithTag("quantilink-go").performClick()
+        compose.waitUntil(15_000) { AutoUpload.account == "ann@example.com" }
+        compose.waitUntil(15_000) { compose.onAllNodesWithTag("quantilink-connect").fetchSemanticsNodes().isEmpty() }
+        assertEquals("s1", AutoUpload.folder?.path); keyboardGone()
+        compose.onNodeWithTag("upload-status").performScrollTo(); screen("9-connected")
+
+        // Only places that take files are listed, and one of them has to be opened before it can be picked.
+        compose.onNodeWithTag("upload-folder").performClick(); seesText("Jobs")
+        compose.onNodeWithText("Read only").assertDoesNotExist()
+        compose.onNodeWithTag("folder-use").assertIsNotEnabled(); screen("10-places")
+        compose.onNodeWithText("Jobs").performClick(); seesText("12 Main St")
+        compose.onNodeWithText("12 Main St").performClick(); seesText("Upload to 12 Main St"); seesText("No folders in here")
+        compose.onNodeWithTag("folder-use").performClick()
+        compose.waitUntil(5_000) { AutoUpload.folder == Folder("12 Main St", "s2/f1", "Jobs / 12 Main St") }
+        compose.onNodeWithTag("done").performScrollTo().performClick(); Thread.sleep(2500)
+
+        shoot()
+        fun sent() = quantiLink.seen.filter { it.path.startsWith("/api/v1/files?") }
+        compose.waitUntil(60_000) { sent().isNotEmpty() && AutoUpload.waiting == 0 }
+        val up = sent().single()
+        assertEquals(up.path, true, Regex("/api/v1/files\\?space=s2&parent=f1&path=QuantiCam\\+\\d{4}-\\d\\d-\\d\\d\\+\\d\\d-\\d\\d-\\d\\d\\.jpg").matches(up.path))
+        assertArrayEquals("the upload differs from the photo in the gallery", ctx.contentResolver.openInputStream(engine.last!!)!!.use { it.readBytes() }, up.body)
+        assertEquals("nothing may go to Dropbox", 0, dropbox.seen.size)
     }
 }

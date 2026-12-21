@@ -1,7 +1,10 @@
 package com.quantisheet.quanticam.upload
 
-/** A folder on a cloud service. [path] is what the service understands; the root is an empty path. */
-data class Folder(val name: String, val path: String)
+/**
+ * A folder on a cloud service. [path] is what the service understands (the top level is empty); [shown] is how to write it
+ * for the person.
+ */
+data class Folder(val name: String, val path: String, val shown: String = path)
 
 /** Who is signed in, and where their photos go unless they pick another folder. */
 data class Account(val label: String, val home: Folder)

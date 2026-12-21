@@ -13,7 +13,7 @@ import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 
-/** Keeps the Dropbox sign-in encrypted with a key that never leaves the phone's keystore. */
+/** Keeps the sign-ins encrypted with a key that never leaves the phone's keystore. */
 class Vault(context: Context) : Dropbox.Store {
     private val sp = context.getSharedPreferences("quanticam-dropbox", Context.MODE_PRIVATE)
 
@@ -24,6 +24,13 @@ class Vault(context: Context) : Dropbox.Store {
     override var teamRoot: String?
         get() = sp.getString("teamRoot", null)
         set(v) { sp.edit().putString("teamRoot", v).commit() }
+
+    var quantiLinkServer: String?
+        get() = sp.getString("qlServer", null)
+        set(v) { sp.edit().putString("qlServer", v).commit() }
+    var quantiLinkKey: String?
+        get() = sp.getString("qlKey", null)?.let(::open)
+        set(v) { sp.edit().putString("qlKey", v?.let(::seal)).commit() }
 
     /** The sign-in under way, kept because Android may close QuantiCam while the browser is in front. */
     var verifier: String?

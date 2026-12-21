@@ -25,11 +25,13 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -52,17 +54,24 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.quantisheet.quanticam.upload.AutoUpload
+import com.quantisheet.quanticam.upload.Cloud
 import com.quantisheet.quanticam.upload.Folder
+import com.quantisheet.quanticam.upload.QuantiLink
 import com.quantisheet.quanticam.upload.UploadProblem
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -70,18 +79,22 @@ import kotlinx.coroutines.withContext
 
 /** The Auto-upload part of Settings. Signed out it is one row; signed in it shows the folder, Wi-Fi and what is waiting. */
 @Composable
-fun UploadSection(pickFolder: () -> Unit) {
+fun UploadSection(pickFolder: () -> Unit, connect: () -> Unit) {
     val ctx = LocalContext.current
     val u = AutoUpload
     SectionLabel("Auto-upload")
     Group {
         val who = u.account
         if (who == null) {
-            LinkRow(if (u.signingIn) "Signing in to Dropbox…" else "Sign in to Dropbox", "Every photo you take also goes to a folder you pick", Glyph.CloudUp, Modifier.testTag("upload-sign-in"), enabled = !u.signingIn) { u.signIn(ctx) }
+            if (u.dropboxOffered) {
+                LinkRow("Dropbox", if (u.signingIn) "Signing in…" else "Sign in and pick a folder", Glyph.CloudUp, Modifier.testTag("upload-sign-in"), enabled = !u.signingIn) { u.signIn(ctx) }
+                Hairline(48.dp)
+            }
+            LinkRow("QuantiLink", "Connect with an access key", Glyph.Link, Modifier.testTag("upload-quantilink"), enabled = !u.signingIn, onClick = connect)
         } else {
-            ToggleRow("Upload every photo", u.on, Modifier.testTag("upload-on"), words = "To Dropbox, in the background", icon = Glyph.CloudUp) { u.turn(it) }
+            ToggleRow("Upload every photo", u.on, Modifier.testTag("upload-on"), words = "To ${u.cloud.label}, in the background", icon = Glyph.CloudUp) { u.turn(it) }
             Hairline(48.dp)
-            LinkRow("Folder", u.folder?.path?.ifEmpty { "All of Dropbox" } ?: "Choose a folder", Glyph.Folder, Modifier.testTag("upload-folder"), enabled = u.on, onClick = pickFolder)
+            LinkRow("Folder", u.folder?.shown?.ifEmpty { "Top level" } ?: "Choose a folder", Glyph.Folder, Modifier.testTag("upload-folder"), enabled = u.on, onClick = pickFolder)
             Hairline(48.dp)
             ToggleRow("Wi-Fi only", u.wifiOnly, words = if (u.wifiOnly) "Photos wait until you're on Wi-Fi" else "Uses mobile data too", icon = Glyph.Wifi, enabled = u.on) { u.wifiOnly(it) }
             Hairline(48.dp)
@@ -92,9 +105,8 @@ fun UploadSection(pickFolder: () -> Unit) {
         }
     }
     val problem = u.problem
-    val signInAgain = u.account != null && problem == com.quantisheet.quanticam.upload.Dropbox.SIGN_IN
     val words = problem ?: when {
-        u.account == null -> null
+        u.account == null -> "Every photo you take also goes to a folder you pick, in the background."
         u.waiting == 1 -> "1 photo waiting to upload"
         u.waiting > 1 -> "${u.waiting} photos waiting to upload"
         u.on -> "Everything is uploaded"
@@ -102,7 +114,7 @@ fun UploadSection(pickFolder: () -> Unit) {
     }
     if (words != null) Text(
         words, style = Type.footnote, color = if (problem != null) P.amber else P.soft,
-        modifier = Modifier.testTag("upload-status").then(if (signInAgain) Modifier.clickable(role = Role.Button) { u.signIn(ctx) } else Modifier).padding(start = 6.dp, end = 6.dp, top = 8.dp),
+        modifier = Modifier.testTag("upload-status").then(if (u.signInNeeded) Modifier.clickable(role = Role.Button) { if (u.cloud == Cloud.QuantiLink) connect() else u.signIn(ctx) } else Modifier).padding(start = 6.dp, end = 6.dp, top = 8.dp),
     )
 }
 
@@ -122,6 +134,13 @@ private fun LinkRow(title: String, words: String?, icon: ImageVector, modifier: 
     }
 }
 
+/** Puts the keyboard away. Closing a screen doesn't always do it, which would leave the keyboard over the camera. */
+@Composable
+private fun keyboardAway(): () -> Unit {
+    val focus = LocalFocusManager.current; val keyboard = LocalSoftwareKeyboardController.current
+    return { focus.clearFocus(); keyboard?.hide() }
+}
+
 /** Slides in over Settings to walk through the folders and pick one. */
 @Composable
 fun FolderPicker(open: Boolean, onClose: () -> Unit) {
@@ -130,34 +149,40 @@ fun FolderPicker(open: Boolean, onClose: () -> Unit) {
 
 @Composable
 private fun PickerBody(onClose: () -> Unit) {
-    val top = remember { Folder("Dropbox", "") }
-    val trail = remember { mutableStateListOf(top) }
+    val quantiLink = AutoUpload.cloud == Cloud.QuantiLink
+    val trail = remember { mutableStateListOf(Folder(AutoUpload.cloud.label, "")) }
     val here = trail.last()
+    // QuantiLink's top level only lists its shared folders; files go inside one of them.
+    val inside = !quantiLink || trail.size > 1
+    // QuantiLink's paths are ids, so the folder is written out as the names walked through.
+    fun picked() = if (quantiLink) here.copy(shown = trail.drop(1).joinToString(" / ") { it.name }) else here
     var list by remember { mutableStateOf<List<Folder>?>(null) }
     var problem by remember { mutableStateOf<String?>(null) }
     var tries by remember { mutableIntStateOf(0) }
     var naming by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
-    fun back() { when { naming -> naming = false; trail.size > 1 -> trail.removeAt(trail.lastIndex); else -> onClose() } }
+    val away = keyboardAway()
+    fun back() { away(); when { naming -> naming = false; trail.size > 1 -> trail.removeAt(trail.lastIndex); else -> onClose() } }
     BackHandler(onBack = ::back)
 
     LaunchedEffect(here, tries) {
         list = null; problem = null
-        try { list = withContext(Dispatchers.IO) { AutoUpload.dropbox.folders(here.path) } } catch (e: UploadProblem) { problem = e.message }
+        try { list = withContext(Dispatchers.IO) { AutoUpload.service.folders(here.path) } } catch (e: UploadProblem) { problem = e.message }
     }
 
     Column(Modifier.testTag("folder-picker").fillMaxSize().background(P.card).navigationBarsPadding().imePadding()) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
             SmallRound(Glyph.Back, "Back", Modifier.testTag("folder-back"), onClick = ::back)
             Text(here.name, style = Type.headline, color = P.ink, textAlign = TextAlign.Center, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).padding(horizontal = 12.dp))
-            SmallRound(Glyph.Plus, "New folder", Modifier.testTag("folder-new")) { if (list != null) naming = true }
+            SmallRound(Glyph.Plus, "New folder", Modifier.testTag("folder-new").alpha(if (inside) 1f else 0f), enabled = inside && list != null) { naming = true }
         }
         Hairline(0.dp)
 
         if (naming) NewFolder { name ->
+            away()
             scope.launch {
                 try {
-                    val made = withContext(Dispatchers.IO) { AutoUpload.dropbox.createFolder(here.path, name) }
+                    val made = withContext(Dispatchers.IO) { AutoUpload.service.createFolder(here.path, name) }
                     naming = false; trail += made
                 } catch (e: UploadProblem) { naming = false; problem = e.message }
             }
@@ -174,7 +199,7 @@ private fun PickerBody(onClose: () -> Unit) {
                 l.isEmpty() -> Text("No folders in here", style = Type.callout, color = P.faint)
                 else -> LazyColumn(Modifier.fillMaxSize()) {
                     items(l, key = { it.path }) { f ->
-                        Row(Modifier.fillMaxWidth().clickable(role = Role.Button) { naming = false; trail += f }.padding(horizontal = 20.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Row(Modifier.fillMaxWidth().clickable(role = Role.Button) { away(); naming = false; trail += f }.padding(horizontal = 20.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
                             Icon(Glyph.Folder, null, Modifier.size(20.dp), tint = P.soft)
                             Text(f.name, style = Type.body, color = P.ink, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).padding(horizontal = 14.dp))
                             Icon(Glyph.Next, null, Modifier.size(16.dp), tint = P.faint)
@@ -186,13 +211,73 @@ private fun PickerBody(onClose: () -> Unit) {
         }
 
         Hairline(0.dp)
-        val ready = list != null
+        val ready = list != null && inside
         Box(
             Modifier.testTag("folder-use").padding(horizontal = 18.dp, vertical = 14.dp).fillMaxWidth().alpha(if (ready) 1f else 0.4f).clip(RoundedCornerShape(14.dp))
                 .background(Brush.verticalGradient(listOf(RedTop, RedBottom))).border(BorderStroke(0.75.dp, Color.White.copy(alpha = 0.2f)), RoundedCornerShape(14.dp))
-                .clickable(enabled = ready, role = Role.Button) { AutoUpload.folder(here); onClose() }.padding(vertical = 14.dp),
+                .clickable(enabled = ready, role = Role.Button) { away(); AutoUpload.folder(picked()); onClose() }.padding(vertical = 14.dp),
             contentAlignment = Alignment.Center,
-        ) { Text("Upload to ${here.name}", style = Type.headline, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 16.dp)) }
+        ) { Text(if (inside) "Upload to ${here.name}" else "Pick a folder", style = Type.headline, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 16.dp)) }
+    }
+}
+
+/** Slides in over Settings to connect QuantiLink with an access key. */
+@Composable
+fun QuantiLinkConnect(open: Boolean, onClose: () -> Unit) {
+    AnimatedVisibility(open, enter = slideInHorizontally(tween(280)) { it } + fadeIn(), exit = slideOutHorizontally(tween(240)) { it } + fadeOut()) { ConnectBody(onClose) }
+}
+
+@Composable
+private fun ConnectBody(onClose: () -> Unit) {
+    var address by remember { mutableStateOf(QuantiLink.HOME.removePrefix("https://")) }
+    var key by remember { mutableStateOf("") }
+    var problem by remember { mutableStateOf<String?>(null) }
+    val scope = rememberCoroutineScope()
+    val busy = AutoUpload.signingIn
+    val ready = !busy && key.isNotBlank() && address.isNotBlank()
+    val away = keyboardAway()
+    fun close() { away(); onClose() }
+    fun connect() { if (ready) { away(); problem = null; AutoUpload.connectQuantiLink(address, key) { p -> scope.launch { if (p == null) close() else problem = p } } } }
+    BackHandler(onBack = ::close)
+    Column(Modifier.testTag("quantilink-connect").fillMaxSize().background(P.card).navigationBarsPadding().imePadding()) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+            SmallRound(Glyph.Back, "Back", onClick = ::close)
+            Text("Connect QuantiLink", style = Type.headline, color = P.ink, textAlign = TextAlign.Center, modifier = Modifier.weight(1f))
+            Spacer(Modifier.width(36.dp))
+        }
+        Hairline(0.dp)
+        Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 18.dp)) {
+            SectionLabel("Access key")
+            Field(key, "Paste your key", Modifier.testTag("quantilink-key"), secret = true, onDone = ::connect) { key = it.take(200) }
+            Text(
+                "In QuantiLink on the web, choose your name, Account settings, then Desktop sync. Create a key named QuantiCam and copy it. You can disconnect it there at any time.",
+                style = Type.footnote, color = P.soft, modifier = Modifier.padding(start = 6.dp, end = 6.dp, top = 8.dp),
+            )
+            SectionLabel("Address")
+            Field(address, "consensusportal.com", Modifier.testTag("quantilink-address"), onDone = ::connect) { address = it.take(200) }
+            problem?.let { Text(it, style = Type.footnote, color = P.amber, modifier = Modifier.testTag("quantilink-problem").padding(start = 6.dp, end = 6.dp, top = 14.dp)) }
+        }
+        Hairline(0.dp)
+        val shape = RoundedCornerShape(14.dp)
+        Box(
+            Modifier.testTag("quantilink-go").padding(horizontal = 18.dp, vertical = 14.dp).fillMaxWidth().alpha(if (ready) 1f else 0.4f).clip(shape)
+                .background(Brush.verticalGradient(listOf(RedTop, RedBottom))).border(BorderStroke(0.75.dp, Color.White.copy(alpha = 0.2f)), shape)
+                .clickable(enabled = ready, role = Role.Button) { connect() }.padding(vertical = 14.dp),
+            contentAlignment = Alignment.Center,
+        ) { Text(if (busy) "Connecting…" else "Connect", style = Type.headline, color = Color.White) }
+    }
+}
+
+@Composable
+private fun Field(text: String, hint: String, modifier: Modifier, secret: Boolean = false, onDone: () -> Unit, onChange: (String) -> Unit) {
+    val shape = RoundedCornerShape(14.dp)
+    Box(Modifier.fillMaxWidth().clip(shape).background(P.raised).border(BorderStroke(0.75.dp, P.hairline), shape).padding(horizontal = 16.dp, vertical = 14.dp)) {
+        if (text.isEmpty()) Text(hint, style = Type.body, color = P.faint)
+        BasicTextField(
+            text, onChange, modifier.fillMaxWidth(), singleLine = true, textStyle = Type.body.copy(color = P.ink), cursorBrush = SolidColor(Red),
+            visualTransformation = if (secret) PasswordVisualTransformation() else VisualTransformation.None,
+            keyboardOptions = KeyboardOptions(keyboardType = if (secret) KeyboardType.Password else KeyboardType.Uri, imeAction = ImeAction.Done), keyboardActions = KeyboardActions(onDone = { onDone() }),
+        )
     }
 }
 
@@ -216,8 +301,8 @@ private fun NewFolder(onMake: (String) -> Unit) {
 }
 
 @Composable
-private fun SmallRound(icon: ImageVector, label: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
-    Box(modifier.size(36.dp).clip(CircleShape).background(P.fill).clickable(role = Role.Button, onClick = onClick).semantics { contentDescription = label }, contentAlignment = Alignment.Center) {
+private fun SmallRound(icon: ImageVector, label: String, modifier: Modifier = Modifier, enabled: Boolean = true, onClick: () -> Unit) {
+    Box(modifier.size(36.dp).clip(CircleShape).background(P.fill).clickable(enabled = enabled, role = Role.Button, onClick = onClick).semantics { contentDescription = label }, contentAlignment = Alignment.Center) {
         Icon(icon, null, Modifier.size(18.dp), tint = P.ink)
     }
 }
