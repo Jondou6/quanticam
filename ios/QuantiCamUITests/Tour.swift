@@ -129,4 +129,45 @@ final class Tour: XCTestCase {
         app.buttons["folder-use"].tap()
         XCTAssertTrue(app.staticTexts["/Jobs/12 Main St"].waitForExistence(timeout: 10) || folder.label.contains("/Jobs/12 Main St"))
     }
+
+    /// Connecting QuantiLink instead, with a pretend QuantiLink inside the app.
+    func testQuantiLink() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-demo", "-demo-upload"]
+        app.launch()
+        XCTAssertTrue(app.buttons["shutter"].waitForExistence(timeout: 40))
+        openSettings(app)
+        let out = app.buttons["upload-sign-out"], link = app.buttons["upload-quantilink"]
+        for _ in 0..<6 where !(out.exists && out.isHittable) { app.swipeUp(); sleep(1) }
+        out.tap()
+        XCTAssertTrue(link.waitForExistence(timeout: 10))
+        sleep(1); keep(app, "11-upload-signed-out")
+
+        link.tap()
+        let key = app.secureTextFields["quantilink-key"], go = app.buttons["quantilink-go"]
+        XCTAssertTrue(key.waitForExistence(timeout: 10))
+        sleep(1); keep(app, "12-quantilink")
+        key.tap(); key.typeText("qlt_bad"); go.tap()
+        XCTAssertTrue(app.staticTexts["quantilink-problem"].waitForExistence(timeout: 10))
+        sleep(1); keep(app, "13-quantilink-wrong-key")
+
+        // Typing into a secure field again starts it over, so this replaces the wrong key.
+        key.tap(); key.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 10) + "qlt_demo"); go.tap()
+        let folder = app.buttons["upload-folder"]
+        XCTAssertTrue(folder.waitForExistence(timeout: 10))
+        XCTAssertTrue(app.staticTexts["ann@example.com"].waitForExistence(timeout: 5))
+        sleep(1); keep(app, "14-quantilink-connected")
+
+        // The top level can't be picked, only a place inside it.
+        folder.tap()
+        XCTAssertTrue(app.buttons["folder-Jobs"].waitForExistence(timeout: 10))
+        XCTAssertFalse(app.buttons["folder-use"].isEnabled)
+        sleep(1); keep(app, "15-quantilink-places")
+        app.buttons["folder-Jobs"].tap()
+        XCTAssertTrue(app.buttons["folder-12 Main St"].waitForExistence(timeout: 10))
+        app.buttons["folder-12 Main St"].tap()
+        XCTAssertTrue(app.staticTexts["No folders in here"].waitForExistence(timeout: 10))
+        app.buttons["folder-use"].tap()
+        XCTAssertTrue(app.staticTexts["Jobs / 12 Main St"].waitForExistence(timeout: 10) || folder.label.contains("Jobs / 12 Main St"))
+    }
 }

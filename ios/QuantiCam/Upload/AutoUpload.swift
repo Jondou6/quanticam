@@ -2,8 +2,8 @@ import AuthenticationServices
 import Combine
 import UIKit
 
-/// Auto-upload: when it is on, every photo also goes to a Dropbox folder the person picked. Off until they turn it on and
-/// sign in.
+/// Auto-upload: when it is on, every photo also goes to a folder the person picked, on Dropbox or QuantiLink. Off until
+/// they sign in to one of them.
 ///
 /// Uploads run in a background URLSession, so iOS carries on sending after QuantiCam is closed and waits by itself for a
 /// connection. A failed upload never costs a photo: the copy stays queued, and the photo is in the Photos library anyway.
@@ -11,10 +11,11 @@ import UIKit
 final class AutoUpload: NSObject, ObservableObject {
     static let shared = AutoUpload(demo: ProcessInfo.processInfo.arguments.contains("-demo-upload"))
 
-    /// The public Dropbox app key, from dropbox.com/developers/apps. Empty leaves auto-upload out of the app.
+    /// The public Dropbox app key, from dropbox.com/developers/apps. Empty leaves Dropbox out of the app.
     static let appKey = "zl0kmjc0snr1rhf"
 
-    let offered: Bool
+    let dropboxOffered: Bool
+    @Published private(set) var cloud = Cloud.dropbox { didSet { d.set(cloud.rawValue, forKey: "upload.cloud") } }
     @Published private(set) var on = false { didSet { d.set(on, forKey: "upload.on") } }
     @Published private(set) var wifiOnly = false { didSet { d.set(wifiOnly, forKey: "upload.wifiOnly") } }
     /// The signed-in account's email, or nil when signed out.
@@ -28,14 +29,23 @@ final class AutoUpload: NSObject, ObservableObject {
     /// iOS hands this over when it wakes the app because background uploads finished.
     var wokenDone: (() -> Void)?
 
-    let dropbox: Dropbox
+    /// The service in use, for browsing its folders.
+    var service: any UploadService { cloud == .quantiLink ? quantiLink : dropbox }
+    /// True when `problem` is that the sign-in no longer works.
+    var signInNeeded: Bool { account != nil && problem == cloud.signInWords }
+
+    private let dropbox: Dropbox
+    private var quantiLink: QuantiLink
+    private let store: TokenStore
+    /// For QuantiLink's short calls. The demo answers them inside the app.
+    private let calls: URLSession
     private let d: UserDefaults
     private let queue: UploadQueue
     private var session: URLSession!
     private var answers: [Int: Data] = [:]
     /// How many times in a row a photo has failed, to wait longer each time.
     private var tries: [String: Int] = [:]
-    /// Photos Dropbox refused; tried again the next time the app is opened, not in a loop.
+    /// Photos the service refused; tried again the next time the app is opened, not in a loop.
     private var held: Set<String> = []
     private var pumping = false, pumpAgain = false
     private var signIn: ASWebAuthenticationSession?
@@ -45,22 +55,25 @@ final class AutoUpload: NSObject, ObservableObject {
         if demo {
             d = UserDefaults(suiteName: "demo-upload")!; d.removePersistentDomain(forName: "demo-upload")
             queue = UploadQueue(dir: FileManager.default.temporaryDirectory.appendingPathComponent("demo-upload")); queue.clear()
-            config = .ephemeral; config.protocolClasses = [DemoDropbox.self]
-            dropbox = Dropbox(appKey: "demo", store: MemoryStore(["refresh": "demo"]), session: URLSession(configuration: config))
+            config = .ephemeral; config.protocolClasses = [DemoService.self]
+            store = MemoryStore(["refresh": "demo"]); calls = URLSession(configuration: config)
+            dropbox = Dropbox(appKey: "demo", store: store, session: calls)
         } else {
             d = .standard; queue = .standard
-            dropbox = Dropbox(appKey: Self.appKey, store: Keychain())
+            store = Keychain(); calls = URLSession(configuration: .ephemeral)
+            dropbox = Dropbox(appKey: Self.appKey, store: store)
             config = .background(withIdentifier: "com.quantisheet.quanticam.uploads")
             config.sessionSendsLaunchEvents = true; config.isDiscretionary = false
         }
         config.httpMaximumConnectionsPerHost = 1
-        offered = demo || !Self.appKey.isEmpty
+        dropboxOffered = demo || !Self.appKey.isEmpty
+        quantiLink = QuantiLink(server: store.get("quantilink.server") ?? QuantiLink.home, key: store.get("quantilink.key") ?? "", session: calls)
         super.init()
+        cloud = d.string(forKey: "upload.cloud").flatMap { Cloud(rawValue: $0) } ?? .dropbox
         on = d.bool(forKey: "upload.on"); wifiOnly = d.bool(forKey: "upload.wifiOnly"); account = d.string(forKey: "upload.account")
         folder = d.data(forKey: "upload.folder").flatMap { try? JSONDecoder().decode(Folder.self, from: $0) }
         problem = d.string(forKey: "upload.problem"); waiting = queue.all().count
         if demo { account = "jobs@example.com"; folder = Folder(name: "QuantiCam", path: "/QuantiCam"); on = true }
-        guard offered else { return }
         session = URLSession(configuration: config, delegate: self, delegateQueue: .main)
     }
 
@@ -95,22 +108,49 @@ final class AutoUpload: NSObject, ObservableObject {
         do {
             try await dropbox.finishSignIn(code: code, verifier: verifier, redirect: redirect)
             let a = try await dropbox.account()
-            // Photos left over from another account must not land in this one.
-            if let old = account, old != a.label { stopSending(); queue.clear(); folder = nil }
-            account = a.label
-            if folder == nil { folder = a.home }
-            problem = nil; turn(true)
+            connected(.dropbox, a)
         } catch {
             if case UploadProblem.tryLater = error { problem = "Couldn't reach Dropbox. Check the connection and sign in again." }
             else { problem = "Dropbox sign-in didn't finish. Try again." }
         }
     }
 
+    /// Connects to QuantiLink with a key the person made there. Returns what went wrong, or nil.
+    func connectQuantiLink(address: String, key: String) async -> String? {
+        guard let server = QuantiLink.address(address) else { return "That isn't a web address QuantiCam can use. It should look like consensusportal.com." }
+        let tidy = key.filter { !$0.isWhitespace }
+        guard tidy.unicodeScalars.allSatisfy({ (0x21...0x7E).contains($0.value) }) else { return "That key has characters a QuantiLink key can't have. Copy it again." }
+        signingIn = true; defer { signingIn = false }
+        do {
+            let q = QuantiLink(server: server, key: tidy, session: calls), a = try await q.account()
+            store.set("quantilink.server", server); store.set("quantilink.key", tidy)
+            quantiLink = q
+            connected(.quantiLink, Account(label: a.label, home: Folder(name: a.home.name, path: a.home.path, shown: a.home.name)))
+            return nil
+        } catch {
+            switch error as? UploadProblem {
+            case .refused(let words), .tryLater(let words): return words
+            default: return "QuantiLink didn't accept that key. Check that you copied all of it."
+            }
+        }
+    }
+
+    private func connected(_ to: Cloud, _ a: Account) {
+        // Photos left over from another account must not land in this one.
+        if cloud != to || (account != nil && account != a.label) { stopSending(); queue.clear(); folder = nil }
+        cloud = to; account = a.label
+        if folder == nil { folder = a.home }
+        problem = nil; turn(true)
+    }
+
     /// Signs out and forgets what was waiting. The photos themselves stay in the Photos library.
     func signOut() {
         turn(false); queue.clear()
         account = nil; folder = nil; wifiOnly = false; problem = nil; waiting = 0; tries = [:]; held = []
-        Task { await dropbox.signOut() }
+        if cloud == .dropbox { Task { await dropbox.signOut() } } else {
+            store.set("quantilink.key", nil); store.set("quantilink.server", nil)
+            quantiLink = QuantiLink(server: QuantiLink.home, key: "", session: calls)
+        }
     }
 
     // MARK: Sending
@@ -128,7 +168,7 @@ final class AutoUpload: NSObject, ObservableObject {
     }
 
     /// The app came to the front (or was woken): give everything another try right away.
-    func opened() { guard offered else { return }; held = []; tries = [:]; pump() }
+    func opened() { held = []; tries = [:]; pump() }
 
     private func stopSending(then: (() -> Void)? = nil) {
         guard session != nil else { return }
@@ -137,7 +177,7 @@ final class AutoUpload: NSObject, ObservableObject {
 
     /// Hands every waiting photo that isn't already on its way to iOS.
     private func pump() {
-        guard offered, on, account != nil else { return }
+        guard on, account != nil else { return }
         if pumping { pumpAgain = true; return }
         pumping = true
         let bg = UIApplication.shared.beginBackgroundTask(withName: "Start uploads")
@@ -148,7 +188,7 @@ final class AutoUpload: NSObject, ObservableObject {
                 for w in queue.all() where !going.contains(w.id) && !held.contains(w.id) {
                     guard FileManager.default.fileExists(atPath: queue.photo(w).path) else { queue.remove(w); continue }
                     do {
-                        var r = try await dropbox.uploadRequest(folder: w.folder, name: w.name, takenAt: w.takenAt)
+                        var r = try await service.uploadRequest(folder: w.folder, name: w.name, takenAt: w.takenAt)
                         guard on else { break }
                         r.allowsCellularAccess = !wifiOnly
                         let t = session.uploadTask(with: r, fromFile: queue.photo(w))
@@ -156,7 +196,7 @@ final class AutoUpload: NSObject, ObservableObject {
                         if let n = tries[w.id], n > 1 { t.earliestBeginDate = Date().addingTimeInterval(min(30 * pow(2, Double(n - 2)), 3600)) }
                         t.resume()
                     } catch {
-                        if (error as? UploadProblem) == .signInAgain { problem = UploadProblem.signInWords }
+                        if (error as? UploadProblem) == .signInAgain { problem = cloud.signInWords }
                         break
                     }
                 }
@@ -180,11 +220,13 @@ final class AutoUpload: NSObject, ObservableObject {
         }
         tries[id, default: 0] += 1
         guard error == nil else { pump(); return }
-        switch UploadProblem.from(status: status, body: body) {
-        case .refused(let words) where status != 422: held.insert(id); problem = words
+        switch service.problem(status: status, body: body) {
+        case .refused(let words) where cloud != .dropbox || status != 422: held.insert(id); problem = words
         case .tryLater: pump()
+        // A QuantiLink key can't be renewed, only replaced, so the photo waits for the person.
+        case .signInAgain where cloud == .quantiLink: held.insert(id); problem = cloud.signInWords
         default:
-            // The access token ran out while the photo waited, or (422) the person's team changed: renew and send again.
+            // Dropbox: the access token ran out while the photo waited, or (422) the person's team changed: renew and send again.
             Task { await dropbox.accessRanOut(); if status == 422 { _ = try? await dropbox.account() }; pump() }
         }
     }
@@ -218,8 +260,9 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
     }
 }
 
-/// A pretend Dropbox inside the app for the simulator tour (`-demo-upload`), so its screens can be seen without an account.
-final class DemoDropbox: URLProtocol {
+/// A pretend Dropbox and QuantiLink inside the app for the simulator tour (`-demo-upload`), so the screens can be seen
+/// without an account.
+final class DemoService: URLProtocol {
     override class func canInit(with request: URLRequest) -> Bool { true }
     override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
     override func stopLoading() {}
@@ -232,13 +275,20 @@ final class DemoDropbox: URLProtocol {
         }
         let path = ((try? JSONSerialization.jsonObject(with: body)) as? [String: Any])?["path"] as? String ?? ""
         let answer: [String: Any]
+        var status = 200
         switch request.url!.path {
         case "/oauth2/token": answer = ["access_token": "demo", "expires_in": 14400]
         case "/2/files/list_folder": answer = ["has_more": false, "entries": (path.isEmpty ? ["Jobs", "Office", "QuantiCam", "Scans"] : []).map { [".tag": "folder", "name": $0, "path_display": "/" + $0] }]
         case "/2/files/create_folder_v2": answer = ["metadata": ["name": (path as NSString).lastPathComponent, "path_display": path]]
+        case let p where p.hasPrefix("/api/v1") && request.value(forHTTPHeaderField: "Authorization") != "Bearer qlt_demo": status = 401; answer = ["error": "Not signed in"]
+        case "/api/v1/me": answer = ["email": "ann@example.com"]
+        case "/api/v1/destinations": answer = ["destinations": ["My files", "Jobs", "Office"].map { ["id": $0, "name": $0, "canUpload": true] as [String: Any] }]
+        case "/api/v1/folders":
+            let inside: [String] = request.url!.query == "space=Jobs" ? ["12 Main St", "40 Oak Ave"] : []
+            answer = ["folders": inside.map { ["id": $0.filter(\.isNumber), "name": $0] }]
         default: answer = [:]
         }
-        client?.urlProtocol(self, didReceive: HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!, cacheStoragePolicy: .notAllowed)
+        client?.urlProtocol(self, didReceive: HTTPURLResponse(url: request.url!, statusCode: status, httpVersion: nil, headerFields: nil)!, cacheStoragePolicy: .notAllowed)
         client?.urlProtocol(self, didLoad: try! JSONSerialization.data(withJSONObject: answer))
         client?.urlProtocolDidFinishLoading(self)
     }

@@ -1,11 +1,11 @@
 import Foundation
 import Security
 
-/// Keeps the Dropbox sign-in in the iOS Keychain, on this device only. Readable after the first unlock, so uploads can
+/// Keeps the Dropbox sign-in or the QuantiLink key in the iOS Keychain, on this device only. Readable after the first unlock, so uploads can
 /// carry on while the phone is locked in a pocket.
 final class Keychain: TokenStore {
     private func query(_ key: String) -> [String: Any] {
-        [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: "com.quantisheet.quanticam.dropbox", kSecAttrAccount as String: key]
+        [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: "com.quantisheet.quanticam.uploads", kSecAttrAccount as String: key]
     }
 
     func get(_ key: String) -> String? {

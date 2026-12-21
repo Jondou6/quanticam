@@ -1,16 +1,16 @@
 import SwiftUI
 
-/// The Auto-upload part of Settings. Signed out it is one row; signed in it shows the folder, Wi-Fi and what is waiting.
+/// The Auto-upload part of Settings. Signed out it is where to connect; signed in it shows the folder, Wi-Fi and what is waiting.
 struct UploadSection: View {
     @ObservedObject private var u = AutoUpload.shared
-    @State private var picking = false
+    @State private var picking = false, connecting = false
 
     var body: some View {
         VStack(spacing: 0) {
             SectionLabel(text: "Auto-upload")
             Card {
                 if let who = u.account {
-                    ToggleRow(title: "Upload every photo", on: Binding(get: { u.on }, set: { u.turn($0) }), words: "To Dropbox, in the background", symbol: "icloud.and.arrow.up").accessibilityIdentifier("upload-on")
+                    ToggleRow(title: "Upload every photo", on: Binding(get: { u.on }, set: { u.turn($0) }), words: "To \(u.cloud.label), in the background", symbol: "icloud.and.arrow.up").accessibilityIdentifier("upload-on")
                     Hairline(inset: 50)
                     LinkRow(title: "Folder", words: folderWords, symbol: "folder") { picking = true }
                         .disabled(!u.on).opacity(u.on ? 1 : 0.4).accessibilityIdentifier("upload-folder")
@@ -24,27 +24,33 @@ struct UploadSection: View {
                     }
                     .padding(.leading, 50).padding(.trailing, 16).padding(.vertical, 13)
                 } else {
-                    LinkRow(title: u.signingIn ? "Signing in to Dropbox…" : "Sign in to Dropbox", words: "Every photo you take also goes to a folder you pick", symbol: "icloud.and.arrow.up") { u.startSignIn() }
-                        .disabled(u.signingIn).accessibilityIdentifier("upload-sign-in")
+                    if u.dropboxOffered {
+                        LinkRow(title: "Dropbox", words: u.signingIn ? "Signing in…" : "Sign in and pick a folder", symbol: "icloud.and.arrow.up") { u.startSignIn() }
+                            .disabled(u.signingIn).accessibilityIdentifier("upload-sign-in")
+                        Hairline(inset: 50)
+                    }
+                    LinkRow(title: "QuantiLink", words: "Connect with an access key", symbol: "link") { connecting = true }
+                        .disabled(u.signingIn).accessibilityIdentifier("upload-quantilink")
                 }
             }
             status
         }
-        .sheet(isPresented: $picking) { FolderPicker().presentationDetents([.large]).presentationCornerRadius(26) }
+        .sheet(isPresented: $picking) { FolderPicker(cloud: u.cloud).presentationDetents([.large]).presentationCornerRadius(26) }
+        .sheet(isPresented: $connecting) { QuantiLinkConnect().presentationDetents([.large]).presentationCornerRadius(26) }
     }
 
     private var folderWords: String {
         guard let f = u.folder else { return "Choose a folder" }
-        return f.path.isEmpty ? "All of Dropbox" : f.path
+        return f.path.isEmpty ? "All of Dropbox" : f.shown
     }
 
     @ViewBuilder private var status: some View {
-        let words = u.problem ?? (u.account == nil ? nil : u.waiting == 1 ? "1 photo waiting to upload" : u.waiting > 1 ? "\(u.waiting) photos waiting to upload" : u.on ? "Everything is uploaded" : nil)
+        let words = u.problem ?? (u.account == nil ? "Every photo you take also goes to a folder you pick, in the background." : u.waiting == 1 ? "1 photo waiting to upload" : u.waiting > 1 ? "\(u.waiting) photos waiting to upload" : u.on ? "Everything is uploaded" : nil)
         if let words {
             Text(words).font(.system(size: 13)).foregroundStyle(u.problem == nil ? P.soft : P.amber)
                 .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 6).padding(.top, 8)
                 .contentShape(Rectangle())
-                .onTapGesture { if u.problem == UploadProblem.signInWords { u.startSignIn() } }
+                .onTapGesture { if u.signInNeeded { if u.cloud == .quantiLink { connecting = true } else { u.startSignIn() } } }
                 .accessibilityIdentifier("upload-status")
         }
     }
@@ -71,10 +77,11 @@ private struct LinkRow: View {
     }
 }
 
-/// Walks through the Dropbox folders to pick one, or make a new one.
+/// Walks through the service's folders to pick one, or make a new one.
 struct FolderPicker: View {
+    let cloud: Cloud
     @Environment(\.dismiss) private var dismiss
-    @State private var trail = [Folder(name: "Dropbox", path: "")]
+    @State private var trail: [Folder]
     @State private var list: [Folder]?
     @State private var problem: String?
     @State private var tries = 0
@@ -82,7 +89,14 @@ struct FolderPicker: View {
     @State private var newName = ""
     @FocusState private var typing: Bool
 
+    init(cloud: Cloud) { self.cloud = cloud; _trail = State(initialValue: [Folder(name: cloud.label, path: "")]) }
+
     private var here: Folder { trail.last! }
+    /// QuantiLink's top level only lists its shared folders; files go inside one of them.
+    private var inside: Bool { cloud != .quantiLink || trail.count > 1 }
+    private var ready: Bool { list != nil && inside }
+    /// QuantiLink's paths are ids, so the folder is written out as the names walked through.
+    private var picked: Folder { cloud == .quantiLink ? Folder(name: here.name, path: here.path, shown: trail.dropFirst().map(\.name).joined(separator: " / ")) : here }
     private var cleanName: String { newName.replacingOccurrences(of: "/", with: "").trimmingCharacters(in: .whitespaces) }
 
     var body: some View {
@@ -90,20 +104,20 @@ struct FolderPicker: View {
             HStack {
                 round("chevron.left", "Back") { if naming { naming = false } else if trail.count > 1 { trail.removeLast() } else { dismiss() } }.accessibilityIdentifier("folder-back")
                 Text(here.name).font(.system(size: 17, weight: .semibold)).foregroundStyle(P.ink).lineLimit(1).frame(maxWidth: .infinity)
-                round("plus", "New folder") { newName = ""; naming = true; typing = true }.disabled(list == nil).accessibilityIdentifier("folder-new")
+                round("plus", "New folder") { newName = ""; naming = true; typing = true }.disabled(!ready).opacity(inside ? 1 : 0).accessibilityIdentifier("folder-new")
             }
             .padding(.horizontal, 18).padding(.top, 18).padding(.bottom, 12)
             Hairline(inset: 0)
             if naming { nameField }
             content.frame(maxWidth: .infinity, maxHeight: .infinity)
             Hairline(inset: 0)
-            Button { AutoUpload.shared.choose(here); dismiss() } label: {
-                Text("Upload to \(here.name)").font(.system(size: 17, weight: .semibold)).foregroundStyle(.white).lineLimit(1)
+            Button { AutoUpload.shared.choose(picked); dismiss() } label: {
+                Text(inside ? "Upload to \(here.name)" : "Pick a folder").font(.system(size: 17, weight: .semibold)).foregroundStyle(.white).lineLimit(1)
                     .frame(maxWidth: .infinity).padding(.vertical, 15).padding(.horizontal, 16)
                     .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(LinearGradient(colors: [P.redTop, P.redBottom], startPoint: .top, endPoint: .bottom)))
                     .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(.white.opacity(0.2), lineWidth: 0.75))
             }
-            .buttonStyle(Sink()).disabled(list == nil).opacity(list == nil ? 0.4 : 1)
+            .buttonStyle(Sink()).disabled(!ready).opacity(ready ? 1 : 0.4)
             .padding(.horizontal, 18).padding(.vertical, 14)
             .accessibilityIdentifier("folder-use")
         }
@@ -111,8 +125,8 @@ struct FolderPicker: View {
         .preferredColorScheme(.dark)
         .task(id: "\(here.path)|\(tries)") {
             list = nil; problem = nil
-            do { list = try await AutoUpload.shared.dropbox.folders(in: here.path) }
-            catch { if !Task.isCancelled { problem = (error as? UploadProblem)?.words ?? "Dropbox didn't answer." } }
+            do { list = try await AutoUpload.shared.service.folders(in: here.path) }
+            catch { if !Task.isCancelled { problem = words(error) } }
         }
     }
 
@@ -162,9 +176,17 @@ struct FolderPicker: View {
         let name = cleanName, parent = here.path
         guard !name.isEmpty else { return }
         Task {
-            do { trail.append(try await AutoUpload.shared.dropbox.createFolder(in: parent, name: name)) }
-            catch { problem = (error as? UploadProblem)?.words }
+            do { trail.append(try await AutoUpload.shared.service.createFolder(in: parent, name: name)) }
+            catch { problem = words(error) }
             naming = false
+        }
+    }
+
+    private func words(_ error: Error) -> String {
+        switch error as? UploadProblem {
+        case .refused(let s), .tryLater(let s): s
+        case .signInAgain: cloud.signInWords
+        case nil: "\(cloud.label) didn't answer."
         }
     }
 
@@ -173,6 +195,77 @@ struct FolderPicker: View {
             Image(systemName: symbol).font(.system(size: 15, weight: .semibold)).foregroundStyle(P.ink).frame(width: 36, height: 36).background(Circle().fill(P.fill))
         }
         .buttonStyle(.plain).accessibilityLabel(label)
+    }
+}
+
+/// Connects QuantiLink with an access key made there.
+struct QuantiLinkConnect: View {
+    @Environment(\.dismiss) private var dismiss
+    @ObservedObject private var u = AutoUpload.shared
+    @State private var key = ""
+    @State private var address = QuantiLink.home.replacingOccurrences(of: "https://", with: "")
+    @State private var problem: String?
+    private enum Box { case key, address }
+    @FocusState private var typing: Box?
+
+    private var ready: Bool { !u.signingIn && !key.trimmingCharacters(in: .whitespaces).isEmpty && !address.trimmingCharacters(in: .whitespaces).isEmpty }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            HStack {
+                Button { dismiss() } label: {
+                    Image(systemName: "chevron.left").font(.system(size: 15, weight: .semibold)).foregroundStyle(P.ink).frame(width: 36, height: 36).background(Circle().fill(P.fill))
+                }
+                .buttonStyle(.plain).accessibilityLabel("Back")
+                Text("Connect QuantiLink").font(.system(size: 17, weight: .semibold)).foregroundStyle(P.ink).lineLimit(1).frame(maxWidth: .infinity)
+                Color.clear.frame(width: 36, height: 36)
+            }
+            .padding(.horizontal, 18).padding(.top, 18).padding(.bottom, 12)
+            Hairline(inset: 0)
+            ScrollView {
+                VStack(spacing: 0) {
+                    SectionLabel(text: "Access key")
+                    // One-time code keeps iOS from offering to save the key as a password.
+                    box(.key, SecureField("", text: $key, prompt: Text("Paste your key").foregroundStyle(P.faint)).textContentType(.oneTimeCode).keyboardType(.asciiCapable).accessibilityIdentifier("quantilink-key"))
+                    Text("In QuantiLink on the web, choose your name, Account settings, then Desktop sync. Create a key named QuantiCam and copy it. You can disconnect it there at any time.")
+                        .font(.system(size: 13)).foregroundStyle(P.soft).frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 6).padding(.top, 8)
+                    SectionLabel(text: "Address")
+                    box(.address, TextField("", text: $address, prompt: Text("consensusportal.com").foregroundStyle(P.faint)).textContentType(.URL).keyboardType(.URL).accessibilityIdentifier("quantilink-address"))
+                    if let problem {
+                        Text(problem).font(.system(size: 13)).foregroundStyle(P.amber).frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(.horizontal, 6).padding(.top, 14).accessibilityIdentifier("quantilink-problem")
+                    }
+                }
+                .padding(.horizontal, 18)
+            }
+            .scrollDismissesKeyboard(.interactively)
+            Hairline(inset: 0)
+            Button(action: connect) {
+                Text(u.signingIn ? "Connecting…" : "Connect").font(.system(size: 17, weight: .semibold)).foregroundStyle(.white)
+                    .frame(maxWidth: .infinity).padding(.vertical, 15).padding(.horizontal, 16)
+                    .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(LinearGradient(colors: [P.redTop, P.redBottom], startPoint: .top, endPoint: .bottom)))
+                    .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(.white.opacity(0.2), lineWidth: 0.75))
+            }
+            .buttonStyle(Sink()).disabled(!ready).opacity(ready ? 1 : 0.4)
+            .padding(.horizontal, 18).padding(.vertical, 14)
+            .accessibilityIdentifier("quantilink-go")
+        }
+        .background(P.card.ignoresSafeArea())
+        .preferredColorScheme(.dark)
+    }
+
+    private func box(_ which: Box, _ field: some View) -> some View {
+        field.font(.system(size: 17)).foregroundStyle(P.ink).tint(P.red).focused($typing, equals: which).submitLabel(.go).onSubmit(connect)
+            .textInputAutocapitalization(.never).autocorrectionDisabled()
+            .padding(.horizontal, 16).padding(.vertical, 14)
+            .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(P.raised))
+            .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(P.hairline, lineWidth: 0.75))
+    }
+
+    private func connect() {
+        guard ready else { return }
+        typing = nil; problem = nil
+        Task { problem = await u.connectQuantiLink(address: address, key: key); if problem == nil { dismiss() } }
     }
 }
 

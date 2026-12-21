@@ -69,7 +69,7 @@ final class UploadTests: XCTestCase {
     }
 
     func testFailuresAreSortedByWhatToDo() {
-        func p(_ s: Int, _ why: String) -> UploadProblem { .from(status: s, body: Data(#"{"error_summary":"\#(why)"}"#.utf8)) }
+        func p(_ s: Int, _ why: String) -> UploadProblem { .dropbox(status: s, body: Data(#"{"error_summary":"\#(why)"}"#.utf8)) }
         XCTAssertEqual(p(409, "path/insufficient_space/.."), .refused("Your Dropbox is full."))
         XCTAssertEqual(p(401, "expired_access_token/"), .signInAgain)
         XCTAssertEqual(p(429, "too_many_requests/"), .tryLater("Dropbox is busy."))
@@ -89,6 +89,50 @@ final class UploadTests: XCTestCase {
         let names = try await b.folders(in: "").map(\.name)
         XCTAssertEqual(names, ["Alpha", "beta"])
         XCTAssertEqual(Fake.seen.last?.request.value(forHTTPHeaderField: "Dropbox-API-Path-Root"), #"{".tag":"root","root":"7"}"#)
+    }
+
+    private func link(_ reply: @escaping (URLRequest) -> (Int, String)) -> QuantiLink {
+        Fake.seen = []; Fake.reply = reply
+        let c = URLSessionConfiguration.ephemeral; c.protocolClasses = [Fake.self]
+        return QuantiLink(server: "https://q.example", key: "qlt_1", session: URLSession(configuration: c))
+    }
+
+    func testQuantiLinkAddressesMustBeHttps() {
+        XCTAssertEqual(QuantiLink.address(" ConsensusPortal.com/files "), "https://consensusportal.com")
+        XCTAssertEqual(QuantiLink.address("https://q.example:8443/x"), "https://q.example:8443")
+        for bad in ["http://q.example", "", "two words", "https://me:pw@q.example", "ftp://q.example"] { XCTAssertNil(QuantiLink.address(bad), bad) }
+    }
+
+    func testQuantiLinkStartsInMyFilesAndListsOnlyPlacesThatTakeFiles() async throws {
+        let q = link { r in
+            r.url!.path == "/api/v1/me" ? (200, #"{"email":"ann@example.com"}"#)
+                : (200, #"{"destinations":[{"id":"s2","name":"Jobs","canUpload":true},{"id":"s3","name":"Read only","canUpload":false},{"id":"s1","name":"My files","canUpload":true}]}"#)
+        }
+        let a = try await q.account(), names = try await q.folders(in: "").map(\.name)
+        XCTAssertEqual(a, Account(label: "ann@example.com", home: Folder(name: "My files", path: "s1")))
+        XCTAssertEqual(names, ["Jobs", "My files"])
+        XCTAssertTrue(Fake.seen.allSatisfy { $0.request.value(forHTTPHeaderField: "Authorization") == "Bearer qlt_1" })
+    }
+
+    func testQuantiLinkUploadsIntoTheFolderByItsId() async throws {
+        let q = link { _ in (200, #"{"result":{"id":"f 9","name":"12 Main St"}}"#) }
+        let f = try await q.createFolder(in: "s2", name: "12 Main St")
+        XCTAssertEqual(f, Folder(name: "12 Main St", path: "s2/f 9"))
+        let sent = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(Fake.seen[0].body.utf8)) as? [String: Any]), args = try XCTUnwrap(sent["args"] as? [Any])
+        XCTAssertEqual(sent["method"] as? String, "createFolder")
+        XCTAssertEqual(args[0] as? String, "s2"); XCTAssertTrue(args[1] is NSNull); XCTAssertEqual(args[2] as? String, "12 Main St")
+        let r = try await q.uploadRequest(folder: f.path, name: "QuantiCam 1.jpg", takenAt: at)
+        XCTAssertEqual(r.url?.absoluteString, "https://q.example/api/v1/files?space=s2&parent=f%209&path=QuantiCam%201.jpg")
+        XCTAssertEqual(r.httpMethod, "POST"); XCTAssertEqual(r.value(forHTTPHeaderField: "Authorization"), "Bearer qlt_1")
+    }
+
+    func testQuantiLinkFailuresAreSortedByWhatToDo() {
+        func p(_ s: Int, _ why: String) -> UploadProblem { link { _ in (200, "{}") }.problem(status: s, body: Data(why.utf8)) }
+        XCTAssertEqual(p(401, #"{"error":"Not signed in"}"#), .signInAgain)
+        XCTAssertEqual(p(403, #"{"error":"You can only view this folder"}"#), .refused("You can only view this folder"))
+        XCTAssertEqual(p(507, ""), .refused("Your QuantiLink storage is full."))
+        XCTAssertEqual(p(503, ""), .tryLater("QuantiLink is busy.")); XCTAssertEqual(p(429, ""), .tryLater("QuantiLink is busy."))
+        XCTAssertEqual(p(404, "<html>"), .refused("That address didn't answer like QuantiLink (404)."))
     }
 
     func testTheQueueKeepsPhotosOldestFirstUntilRemoved() throws {

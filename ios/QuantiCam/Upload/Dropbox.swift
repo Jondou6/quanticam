@@ -1,26 +1,9 @@
 import CryptoKit
 import Foundation
 
-/// A folder on Dropbox. The top level has an empty path.
-struct Folder: Codable, Hashable { let name: String, path: String }
-
-/// Who is signed in, and where their photos go unless they pick another folder.
-struct Account: Equatable { let label: String, home: Folder }
-
-/// Why a call failed, sorted by what to do about it.
-enum UploadProblem: Error, Equatable {
-    /// No connection, or Dropbox is busy: try again later without bothering anyone.
-    case tryLater(String)
-    /// Access was removed or has run out: nothing works until the person signs in again.
-    case signInAgain
-    /// Dropbox said no to this one thing, such as a full account or a folder that can't be written to.
-    case refused(String)
-
-    static let signInWords = "Sign in to Dropbox again to keep uploading."
-    var words: String { switch self { case .tryLater(let s), .refused(let s): s; case .signInAgain: Self.signInWords } }
-
+extension UploadProblem {
     /// Sorts an answer that wasn't a success. 401 is for the caller: it may only mean the access token ran out.
-    static func from(status: Int, body: Data) -> UploadProblem {
+    static func dropbox(status: Int, body: Data) -> UploadProblem {
         let why = ((try? JSONSerialization.jsonObject(with: body)) as? [String: Any])?["error_summary"] as? String ?? ""
         func says(_ words: String...) -> Bool { words.contains { why.contains($0) } }
         if status == 429 || status >= 500 || says("too_many_write_operations", "too_many_requests") { return .tryLater("Dropbox is busy.") }
@@ -42,7 +25,7 @@ protocol TokenStore: AnyObject {
 
 /// Dropbox's HTTP API, only the calls QuantiCam needs. Sign-in happens on Dropbox's own page (OAuth with PKCE), so
 /// QuantiCam never sees a password and the app holds no secret: the app key is public by design.
-actor Dropbox {
+actor Dropbox: UploadService {
     static let api = URL(string: "https://api.dropboxapi.com")!
     static let content = URL(string: "https://content.dropboxapi.com")!
 
@@ -99,7 +82,7 @@ actor Dropbox {
         r.httpBody = Data(Self.form(fields).utf8)
         let (data, status) = try await send(r)
         if status == 400 || status == 401 { throw UploadProblem.signInAgain }
-        guard status == 200 else { throw UploadProblem.from(status: status, body: data) }
+        guard status == 200 else { throw UploadProblem.dropbox(status: status, body: data) }
         let j = try Self.object(data)
         guard let access = j["access_token"] as? String else { throw UploadProblem.signInAgain }
         store.set("access", access)
@@ -107,6 +90,8 @@ actor Dropbox {
         accessUntil = Date().addingTimeInterval((j["expires_in"] as? Double ?? 14400) - 60)
         return j
     }
+
+    nonisolated func problem(status: Int, body: Data) -> UploadProblem { .dropbox(status: status, body: body) }
 
     // MARK: Files
 
@@ -174,7 +159,7 @@ actor Dropbox {
             authorize(&r, try await accessToken(), withRoot: withRoot)
             let (data, status) = try await send(r)
             if status == 200 { return try Self.object(data) }
-            let p = UploadProblem.from(status: status, body: data)
+            let p = UploadProblem.dropbox(status: status, body: data)
             if p == .signInAgain { accessRanOut(); continue }
             // The person joined or left a team, so the root moved: look it up again.
             if status == 422 && withRoot { _ = try await account(); continue }
@@ -221,7 +206,7 @@ actor Dropbox {
         return f.string(from: d)
     }
 
-    private static func form(_ fields: [(String, String)]) -> String {
+    static func form(_ fields: [(String, String)]) -> String {
         let ok = CharacterSet(charactersIn: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~")
         return fields.map { "\($0.0)=\($0.1.addingPercentEncoding(withAllowedCharacters: ok) ?? "")" }.joined(separator: "&")
     }
