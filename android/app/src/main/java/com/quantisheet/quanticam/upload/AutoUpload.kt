@@ -3,6 +3,8 @@ package com.quantisheet.quanticam.upload
 import android.content.Context
 import android.content.SharedPreferences
 import android.net.Uri
+import android.os.Handler
+import android.os.Looper
 import android.util.Log
 import androidx.browser.customtabs.CustomTabsIntent
 import androidx.compose.runtime.getValue
@@ -113,21 +115,22 @@ object AutoUpload {
         }
     }
 
-    /** Connects to QuantiLink with a key the person made there. [done] gets what went wrong, or null, on a background thread. */
+    /** Connects to QuantiLink with a key the person made there. [done] gets what went wrong, or null, on the main thread. */
     fun connectQuantiLink(address: String, key: String, done: (String?) -> Unit) {
         val server = standIn ?: QuantiLink.address(address) ?: return done("That isn't a web address QuantiCam can use. It should look like consensusportal.com.")
         val tidy = key.filterNot { it.isWhitespace() }
         if (tidy.any { it.code !in 0x21..0x7E }) return done("That key has characters a QuantiLink key can't have. Copy it again.")
         signingIn = true
+        fun answer(p: String?) = Handler(Looper.getMainLooper()).post { done(p) }
         work.execute {
             try {
                 val q = QuantiLink(server, tidy); val a = q.account()
                 vault.quantiLinkServer = server; vault.quantiLinkKey = tidy; quantiLink = q
                 connected(Cloud.QuantiLink, a)
-                done(null)
+                answer(null)
             } catch (e: UploadProblem) {
                 Log.w(CameraEngine.TAG, "QuantiLink", e)
-                done(if (e is UploadProblem.SignInAgain) "QuantiLink didn't accept that key. Check that you copied all of it." else e.message)
+                answer(if (e is UploadProblem.SignInAgain) "QuantiLink didn't accept that key. Check that you copied all of it." else e.message)
             } finally { signingIn = false }
         }
     }

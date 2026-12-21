@@ -232,12 +232,11 @@ private fun ConnectBody(onClose: () -> Unit) {
     var address by remember { mutableStateOf(QuantiLink.HOME.removePrefix("https://")) }
     var key by remember { mutableStateOf("") }
     var problem by remember { mutableStateOf<String?>(null) }
-    val scope = rememberCoroutineScope()
     val busy = AutoUpload.signingIn
     val ready = !busy && key.isNotBlank() && address.isNotBlank()
     val away = keyboardAway()
     fun close() { away(); onClose() }
-    fun connect() { if (ready) { away(); problem = null; AutoUpload.connectQuantiLink(address, key) { p -> scope.launch { if (p == null) close() else problem = p } } } }
+    fun connect() { if (ready) { away(); problem = null; AutoUpload.connectQuantiLink(address, key) { p -> if (p == null) close() else problem = p } } }
     BackHandler(onBack = ::close)
     Column(Modifier.testTag("quantilink-connect").fillMaxSize().background(P.card).navigationBarsPadding().imePadding()) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
