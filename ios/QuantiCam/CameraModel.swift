@@ -215,7 +215,7 @@ final class CameraModel: NSObject, ObservableObject {
         let f = UIGraphicsImageRendererFormat(); f.scale = 1
         let scene = UIGraphicsImageRenderer(size: size, format: f).image { c in Dusk.draw(in: c.cgContext, size: size) }
         let done = StampPainter.stamped(scene, lines: stamp.lines(at: at, place: place), stamp: stamp)
-        if let jpeg = done.jpegData(compressionQuality: 0.93) { AutoUpload.shared.photoTaken(jpeg, at: at) }
+        if let jpeg = done.jpegData(compressionQuality: 0.93) { AutoUpload.photoTaken(jpeg, at: at) }
         DispatchQueue.main.async { self.lastThumb = done; self.lastIsVideo = false; self.busy = false }
     }
 
@@ -232,7 +232,7 @@ final class CameraModel: NSObject, ObservableObject {
         guard let dest = CGImageDestinationCreateWithData(out as CFMutableData, UTType.jpeg.identifier as CFString, 1, nil) else { throw Problem.photo }
         CGImageDestinationAddImage(dest, cg, meta as CFDictionary)
         guard CGImageDestinationFinalize(dest) else { throw Problem.photo }
-        AutoUpload.shared.photoTaken(out as Data, at: at)
+        AutoUpload.photoTaken(out as Data, at: at)
         Library.save(photo: out as Data) { ok in if !ok { DispatchQueue.main.async { self.problem = "Allow QuantiCam to add to Photos in Settings." } } }
         return done
     }

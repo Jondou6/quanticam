@@ -116,15 +116,15 @@ final class AutoUpload: NSObject, ObservableObject {
     // MARK: Sending
 
     /// Called with each finished photo. It is lined up even if Photos refused it, so it still exists somewhere.
-    nonisolated func photoTaken(_ jpeg: Data, at: Date) {
-        Task { @MainActor in
-            guard on, account != nil, let folder else { return }
-            let w = Waiting(name: "QuantiCam \(CameraModel.name.string(from: at)).jpg", takenAt: at, folder: folder.path), q = queue
-            let task = UIApplication.shared.beginBackgroundTask(withName: "Line up a photo for upload")
-            let ok = await Task.detached { (try? q.add(w, jpeg: jpeg)) != nil }.value
-            if ok { waiting = queue.all().count; pump() } else { problem = "A photo couldn't be lined up for upload. It's in your Photos library." }
-            UIApplication.shared.endBackgroundTask(task)
-        }
+    nonisolated static func photoTaken(_ jpeg: Data, at: Date) { Task { @MainActor in await shared.lineUp(jpeg, at: at) } }
+
+    private func lineUp(_ jpeg: Data, at: Date) async {
+        guard on, account != nil, let folder else { return }
+        let w = Waiting(name: "QuantiCam \(CameraModel.name.string(from: at)).jpg", takenAt: at, folder: folder.path), q = queue
+        let task = UIApplication.shared.beginBackgroundTask(withName: "Line up a photo for upload")
+        let ok = await Task.detached { (try? q.add(w, jpeg: jpeg)) != nil }.value
+        if ok { waiting = queue.all().count; pump() } else { problem = "A photo couldn't be lined up for upload. It's in your Photos library." }
+        UIApplication.shared.endBackgroundTask(task)
     }
 
     /// The app came to the front (or was woken): give everything another try right away.
