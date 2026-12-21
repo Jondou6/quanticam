@@ -53,6 +53,7 @@ import com.quantisheet.quanticam.ui.Red
 import com.quantisheet.quanticam.ui.RedBottom
 import com.quantisheet.quanticam.ui.RedTop
 import com.quantisheet.quanticam.ui.Type
+import com.quantisheet.quanticam.upload.AutoUpload
 
 class MainActivity : ComponentActivity() {
     private var cameraOk by mutableStateOf(false)
@@ -82,6 +83,7 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
         Prefs.init(this)
+        AutoUpload.init(this)
         ResourcesCompat.getFont(this, R.font.inter_semibold)?.let { StampPainter.typeface = it }
         refresh()
         setContent {
@@ -98,7 +100,7 @@ class MainActivity : ComponentActivity() {
         if (!cameraOk) ask.launch(needed())
     }
 
-    override fun onResume() { super.onResume(); refresh(); if (orientation.canDetectOrientation()) orientation.enable(); Where.follow(this, Prefs.stamp.on && Prefs.stamp.location) }
+    override fun onResume() { super.onResume(); refresh(); AutoUpload.kick(); if (orientation.canDetectOrientation()) orientation.enable(); Where.follow(this, Prefs.stamp.on && Prefs.stamp.location) }
     override fun onPause() { super.onPause(); orientation.disable(); engine?.stopVideo(); Where.stop() }
 
     private fun askLocation() {

@@ -1,0 +1,26 @@
+package com.quantisheet.quanticam.upload
+
+/** A folder on a cloud service. [path] is what the service understands; the root is an empty path. */
+data class Folder(val name: String, val path: String)
+
+/** Who is signed in, and where their photos go unless they pick another folder. */
+data class Account(val label: String, val home: Folder)
+
+/** Somewhere photos can be sent. Every call blocks, so call from a background thread. All throw [UploadProblem]. */
+interface Service {
+    val name: String
+    fun account(): Account
+    fun folders(path: String): List<Folder>
+    fun createFolder(parent: String, name: String): Folder
+    fun upload(folder: String, fileName: String, takenAt: Long, jpeg: ByteArray)
+}
+
+/** Why a call failed, sorted by what to do about it. */
+sealed class UploadProblem(message: String, cause: Throwable? = null) : Exception(message, cause) {
+    /** No connection, or the service is busy: try again later without bothering anyone. */
+    class TryLater(message: String, cause: Throwable? = null) : UploadProblem(message, cause)
+    /** Access was removed or has run out: nothing works until the person signs in again. */
+    class SignInAgain(message: String) : UploadProblem(message)
+    /** The service said no to this one thing, such as a full account or a folder that can't be written to. */
+    class Refused(message: String) : UploadProblem(message)
+}

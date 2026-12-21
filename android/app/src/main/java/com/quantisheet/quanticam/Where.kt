@@ -20,7 +20,7 @@ import java.util.concurrent.Executors
 /**
  * Where the phone is, for the location stamp. Uses Android's own location service (GPS and network), so no
  * Google Play services are needed, and looks up the street address with Android's Geocoder, which runs outside
- * the app: QuantiCam itself still has no internet access. Runs only while the location stamp is on.
+ * the app. Runs only while the location stamp is on.
  */
 object Where : LocationListener {
     /** Read from the camera's drawing thread too. */

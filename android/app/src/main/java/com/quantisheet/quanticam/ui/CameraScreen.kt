@@ -129,7 +129,12 @@ fun CameraScreen(engine: CameraEngine, turn: Float, micAllowed: Boolean, askMic:
                 }
                 Spacer(Modifier.height(18.dp))
                 Row(Modifier.fillMaxWidth().padding(horizontal = 32.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) { Thumb(engine.last, engine.lastIsVideo, iconTurn, enabled = !recording, open = open) }
+                    Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+                        Box {
+                            Thumb(engine.last, engine.lastIsVideo, iconTurn, enabled = !recording, open = open)
+                            UploadBadge(Modifier.align(Alignment.TopEnd).offset(x = 7.dp, y = (-7).dp))
+                        }
+                    }
                     Shutter(video, recording, engine.busy) {
                         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                         when {

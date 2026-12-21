@@ -40,6 +40,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -66,6 +67,7 @@ import com.quantisheet.quanticam.Spot
 import com.quantisheet.quanticam.Stamp
 import com.quantisheet.quanticam.StampPainter
 import com.quantisheet.quanticam.Where
+import com.quantisheet.quanticam.upload.AutoUpload
 import kotlinx.coroutines.delay
 import java.util.Date
 
@@ -88,14 +90,18 @@ fun SettingsSheet(open: Boolean, askLocation: () -> Unit, onClose: () -> Unit) {
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 Box(Modifier.padding(top = 10.dp, bottom = 4.dp).size(36.dp, 5.dp).clip(CircleShape).background(P.faint))
-                SettingsBody(askLocation, onClose)
+                var picking by remember { mutableStateOf(false) }
+                Box {
+                    SettingsBody(askLocation, pickFolder = { picking = true }, onClose)
+                    FolderPicker(picking) { picking = false }
+                }
             }
         }
     }
 }
 
 @Composable
-private fun SettingsBody(askLocation: () -> Unit, onClose: () -> Unit) {
+private fun SettingsBody(askLocation: () -> Unit, pickFolder: () -> Unit, onClose: () -> Unit) {
     run {
         val s = Prefs.stamp
         fun set(f: (Stamp) -> Stamp) = Prefs.stamp(f(Prefs.stamp))
@@ -155,6 +161,8 @@ private fun SettingsBody(askLocation: () -> Unit, onClose: () -> Unit) {
             NoteField(s.note) { t -> set { it.copy(note = t.take(60)) } }
             Text("A line above the date, such as a job, site or name.", style = Type.footnote, color = P.soft, modifier = Modifier.padding(start = 6.dp, top = 8.dp))
 
+            if (AutoUpload.offered) UploadSection(pickFolder)
+
             SectionLabel("Camera")
             Group {
                 ToggleRow("Microphone", Prefs.mic, words = "Records sound with videos", icon = if (Prefs.mic) Glyph.Mic else Glyph.MicOff) { Prefs.mic(it) }
@@ -165,7 +173,8 @@ private fun SettingsBody(askLocation: () -> Unit, onClose: () -> Unit) {
             Segmented(Quality.entries, Prefs.quality, { it.label }) { Prefs.quality(it) }
 
             Text(
-                "Photos are saved to Pictures/QuantiCam and videos to Movies/QuantiCam, so they appear in Google Photos and your gallery. QuantiCam has no internet access and keeps nothing else.",
+                "Photos are saved to Pictures/QuantiCam and videos to Movies/QuantiCam, so they appear in Google Photos and your gallery. " +
+                    if (AutoUpload.offered) "Nothing is uploaded unless you turn on auto-upload, and then only photos, straight to your own Dropbox." else "Nothing is uploaded.",
                 style = Type.footnote, color = P.faint, modifier = Modifier.padding(start = 6.dp, end = 6.dp, top = 22.dp),
             )
         }

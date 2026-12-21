@@ -76,7 +76,7 @@ jobs:
             adb logcat -c || true
             (for i in $(seq 1 200); do adb emu geo fix -122.0840 37.4220 >/dev/null 2>&1; sleep 3; done) &
             ./gradlew --no-daemon connectedDebugAndroidTest -Pandroid.injected.androidTest.leaveApksInstalledAfterRun=true || touch ../failed
-            mkdir -p ../shots; adb pull /sdcard/Android/data/com.quantisheet.quanticam/files/shots ../shots || true; adb logcat -d > ../shots/logcat.txt || true
+            mkdir -p ../shots; adb pull /sdcard/Android/data/com.quantisheet.quanticam/files/shots ../shots || true; adb pull /sdcard/Android/data/com.quantisheet.quanticam/files/shots-upload ../shots/upload || true; adb logcat -d > ../shots/logcat.txt || true
             grep -E "QuantiCam|AndroidRuntime|CameraX|OverlayEffect" ../shots/logcat.txt | tail -80 || true
             if [ -f ../failed ]; then exit 1; fi
       - name: Keep the pictures on the shots-${{ matrix.name }} branch
