@@ -3,7 +3,8 @@ import SwiftUI
 /// The Auto-upload part of Settings. Signed out it is where to connect; signed in it shows the folder, Wi-Fi and what is waiting.
 struct UploadSection: View {
     @ObservedObject private var u = AutoUpload.shared
-    @State private var picking = false, connecting = false
+    @State private var picking = false
+    @State private var connecting = false
 
     var body: some View {
         VStack(spacing: 0) {
