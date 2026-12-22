@@ -71,3 +71,26 @@ Choose **Data Not Collected**. QuantiCam has no servers, analytics, ads or accou
 ## App Review notes
 
 QuantiCam needs no sign-in. Allow the camera and microphone when asked. To see the location stamp, open Settings (gear, top right), turn on "Stamp the location" and allow location. The stamp is drawn into the saved photo or video, which is added to Photos.
+
+---
+
+# Version 1.1: auto-upload
+
+Use these only when submitting a build that has auto-upload in it. Everything above is for 1.0, which has none.
+
+**What's New:** Every photo can now go straight to a Dropbox or QuantiLink folder you pick, in the background. Turn it on in Settings under Auto-upload.
+
+**Add to the description, after BUILT FOR WORK:**
+
+STRAIGHT TO YOUR FOLDER
+• Turn on auto-upload and every photo also goes to a Dropbox or QuantiLink folder you pick, named with the date and time
+• Carries on in the background, and waits when there's no signal
+• Wi-Fi only if you like
+
+**Change in PRIVATE BY DESIGN:** "No account, no ads, no tracking" becomes "No QuantiCam account, no ads, no tracking", and "Photos and videos go straight to your Photos library" gains "and, only if you turn it on, photos to the Dropbox or QuantiLink folder you pick".
+
+**App Privacy:** 1.0's "Data Not Collected" no longer fits. Photos sent to Dropbox never reach us, but we run QuantiLink, so photos sent there are data we collect. Expected answers: Photos or Videos, used for App Functionality, linked to the person, not used for tracking. The person's QuantiLink email is read to show which account is connected. Check each answer against Apple's current wording when submitting.
+
+**App Review notes, add:** Auto-upload is optional and off. To test it, go to Settings, Auto-upload and sign in with any Dropbox account, or connect QuantiLink with the test key in these notes. (Make a QuantiLink test account and key for the reviewer, and remove it after the review.)
+
+**Google Play:** see `google-play.md`.

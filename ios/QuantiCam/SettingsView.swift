@@ -81,6 +81,8 @@ struct SettingsView: View {
                 Text("A line above the date, such as a job, site or name.").font(.system(size: 13)).foregroundStyle(P.soft)
                     .frame(maxWidth: .infinity, alignment: .leading).padding(.leading, 6).padding(.top, 8)
 
+                UploadSection()
+
                 SectionLabel(text: "Camera")
                 Card {
                     ToggleRow(title: "Microphone", on: $prefs.mic, words: "Records sound with videos", symbol: prefs.mic ? "mic" : "mic.slash")
@@ -90,7 +92,7 @@ struct SettingsView: View {
                 SectionLabel(text: "Video quality")
                 Segmented(options: Quality.allCases, chosen: $prefs.quality) { $0.label }
 
-                Text("Photos and videos are added to your Photos library. QuantiCam only asks to add, never to read your library, and has no internet access.")
+                Text("Photos and videos are added to your Photos library. QuantiCam only asks to add, never to read your library. Nothing is uploaded unless you turn on auto-upload, and then only photos, straight to the folder you picked.")
                     .font(.system(size: 13)).foregroundStyle(P.faint).frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 6).padding(.top, 22).padding(.bottom, 30)
             }
             .padding(.horizontal, 18)

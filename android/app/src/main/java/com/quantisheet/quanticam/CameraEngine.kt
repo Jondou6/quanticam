@@ -50,6 +50,7 @@ import androidx.compose.runtime.setValue
 import androidx.core.content.ContextCompat
 import androidx.exifinterface.media.ExifInterface
 import androidx.lifecycle.LifecycleOwner
+import com.quantisheet.quanticam.upload.AutoUpload
 import java.io.File
 import java.io.FileOutputStream
 import java.text.SimpleDateFormat
@@ -214,6 +215,7 @@ class CameraEngine(private val context: Context, val view: PreviewView) {
         ic.takePicture(work, object : ImageCapture.OnImageCapturedCallback() {
             override fun onCaptureSuccess(image: ImageProxy) {
                 val uri = try { savePhoto(image, at, s, place) } catch (e: Exception) { Log.e(TAG, "photo", e); null } finally { image.close() }
+                if (uri != null) AutoUpload.photoSaved(uri, photoName(at), at.time)
                 main.execute { busy = false; if (uri != null) { last = uri; lastIsVideo = false } else problem = "The photo couldn't be saved." }
             }
             override fun onError(e: ImageCaptureException) { Log.e(TAG, "photo", e); main.execute { busy = false; problem = "The photo couldn't be taken." } }
@@ -230,7 +232,7 @@ class CameraEngine(private val context: Context, val view: PreviewView) {
         }
         if (!bmp.isMutable) bmp = bmp.copy(Bitmap.Config.ARGB_8888, true)
         StampPainter.draw(Canvas(bmp), bmp.width.toFloat(), bmp.height.toFloat(), s.lines(at, place), s)
-        val name = "QuantiCam " + NAME.format(at) + ".jpg"
+        val name = photoName(at)
 
         if (LEGACY) {
             // Android 8.1 and 9: a plain file in Pictures/QuantiCam, then the media scanner lists it in the gallery.
@@ -259,6 +261,8 @@ class CameraEngine(private val context: Context, val view: PreviewView) {
         finally { bmp.recycle() }
         return uri
     }
+
+    private fun photoName(at: Date) = "QuantiCam " + NAME.format(at) + ".jpg"
 
     private fun exif(ex: ExifInterface, at: Date) {
         val t = EXIF.format(at)

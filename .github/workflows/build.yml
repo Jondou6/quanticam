@@ -75,8 +75,9 @@ jobs:
           script: |
             adb logcat -c || true
             (for i in $(seq 1 200); do adb emu geo fix -122.0840 37.4220 >/dev/null 2>&1; sleep 3; done) &
+            adb shell settings put global hide_error_dialogs 1
             ./gradlew --no-daemon connectedDebugAndroidTest -Pandroid.injected.androidTest.leaveApksInstalledAfterRun=true || touch ../failed
-            mkdir -p ../shots; adb pull /sdcard/Android/data/com.quantisheet.quanticam/files/shots ../shots || true; adb logcat -d > ../shots/logcat.txt || true
+            mkdir -p ../shots; adb pull /sdcard/Android/data/com.quantisheet.quanticam/files/shots ../shots || true; adb pull /sdcard/Android/data/com.quantisheet.quanticam/files/shots-upload ../shots/upload || true; adb logcat -d > ../shots/logcat.txt || true
             grep -E "QuantiCam|AndroidRuntime|CameraX|OverlayEffect" ../shots/logcat.txt | tail -80 || true
             if [ -f ../failed ]; then exit 1; fi
       - name: Keep the pictures on the shots-${{ matrix.name }} branch
@@ -106,7 +107,7 @@ jobs:
       - name: Make the Xcode project
         run: brew install xcodegen >/dev/null && xcodegen generate
       - name: Build for iPhone and iPad (unsigned)
-        run: xcodebuild -project QuantiCam.xcodeproj -scheme QuantiCam -sdk iphoneos -configuration Release CODE_SIGNING_ALLOWED=NO build | tail -30
+        run: set -o pipefail; xcodebuild -project QuantiCam.xcodeproj -scheme QuantiCam -sdk iphoneos -configuration Release CODE_SIGNING_ALLOWED=NO build | tail -30
       - name: Unit tests and the tour on an iPhone and an iPad simulator
         run: |
           phone=$(xcrun simctl list devices available -j | python3 -c "import json,sys; d=json.load(sys.stdin)['devices']; print(next(x['name'] for k in sorted(d, reverse=True) if 'iOS' in k for x in d[k] if x['name'].startswith('iPhone') and 'Pro Max' in x['name']))")

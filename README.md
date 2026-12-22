@@ -7,7 +7,9 @@ A camera for iPhone, iPad and Android that puts the date and time on photos and 
   Choose the date format (5), 12 or 24-hour clock, seconds, day of the week, a note line (job, site or name),
   six positions, three looks (Film amber, Clean white, Plate) and three sizes. The viewfinder shows the stamp exactly as it will be saved.
 - **Microphone on** by default for videos (can be turned off). Video quality 720p, 1080p or 4K.
-- No account, no ads, no internet access. Photos and videos go to the phone's gallery or Photos library.
+- **Auto-upload** (off by default): every photo also goes to a Dropbox or QuantiLink folder the person picks, in the background,
+  named with the date and time it was taken. Wi-Fi only if they like. Videos aren't uploaded.
+- No ads or tracking, and no account needed for the camera. Photos and videos go to the phone's gallery or Photos library.
 
 ## What is where
 
@@ -20,6 +22,30 @@ A camera for iPhone, iPad and Android that puts the date and time on photos and 
   launch saves what reached the disk. A recording Photos refuses (adding to Photos is off) is never deleted: it is kept
   and saved at the next launch.
   The Xcode project is generated from `ios/project.yml` with XcodeGen.
+
+## Auto-upload
+
+Photos are saved to the gallery first, then queued on disk and sent by WorkManager (Android) or a background `URLSession`
+(iOS), so uploads survive a lost connection, the app closing and a restart. The folder is fixed when a photo is taken.
+The lasting sign-in is kept in the iOS Keychain, or encrypted with a key from the Android Keystore.
+
+**QuantiLink** is connected with an access key the person makes in QuantiLink on the web (their name, Account settings,
+Desktop sync). It uses QuantiLink's integration API and works with folder ids, so renaming a folder doesn't break uploads. The
+address can be changed for a self-hosted QuantiLink and must be https. The key gives QuantiCam everything that person can do
+in QuantiLink, so it should be made for QuantiCam alone, and it can be disconnected there at any time.
+
+**Dropbox** sign-in is on Dropbox's own page (OAuth with PKCE). It uses the "QuantiCam" app registered at dropbox.com/developers/apps: scoped access, Full Dropbox; permissions
+`account_info.read`, `files.metadata.read` and `files.content.write`; public clients allowed; redirect URI `db-<app key>://oauth`.
+The app key is public (there is no secret in the app) and is set in `android/gradle.properties` (`quanticam.dropboxKey`) and
+`ios/QuantiCam/Upload/AutoUpload.swift` (`appKey`). With an empty key Dropbox is left out of the app.
+
+The Dropbox app is in Development status with additional users enabled, so up to 500 Dropbox accounts can sign in, which
+covers staff testing. **Apply for production before a public release.**
+
+The tests use stand-ins for both: a small server on the emulator, and a `URLProtocol` on the simulator (`-demo-upload`).
+Neither proves a real account works; check that by hand on a phone before a release. To run the Android client against a
+real QuantiLink, set `QUANTILINK_TEST_URL` and `QUANTILINK_TEST_KEY` before `./gradlew testDebugUnitTest`; use a test account. Before that
+release, publish the auto-upload wording in `store/privacy.html` and use the matching parts of `store/app-store.md`.
 
 ## Building
 

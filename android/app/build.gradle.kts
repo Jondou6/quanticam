@@ -23,6 +23,10 @@ val releaseSigningProblem: String? = run {
         else -> null
     }
 }
+// Auto-upload signs in to Dropbox with this app key, from dropbox.com/developers/apps. It is public by design (the sign-in
+// uses PKCE, so there is no secret), but an empty one leaves auto-upload out of the build.
+val dropboxKey = (findProperty("quanticam.dropboxKey") as String?)?.trim().orEmpty()
+
 val debugSignedReleaseAllowed = (findProperty("allowDebugSignedRelease") as String?)?.toBoolean() == true
 
 android {
@@ -33,8 +37,10 @@ android {
         applicationId = "com.quantisheet.quanticam"
         minSdk = 27
         targetSdk = 36
-        versionCode = 1
-        versionName = "0.1"
+        versionCode = 2
+        versionName = "0.2"
+        buildConfigField("String", "DROPBOX_KEY", "\"$dropboxKey\"")
+        manifestPlaceholders["dropboxScheme"] = "db-" + dropboxKey.ifEmpty { "none" }
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
@@ -64,6 +70,8 @@ android {
     buildFeatures { compose = true; buildConfig = true }
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
     testOptions { animationsDisabled = true }
+    // Test helpers used on the computer and on the emulator alike.
+    sourceSets { listOf("test", "androidTest").forEach { getByName(it).kotlin.srcDir("src/sharedTest/java") } }
     packaging { resources.excludes += "/META-INF/{AL2.0,LGPL2.1}" }
 }
 
@@ -107,10 +115,13 @@ dependencies {
     implementation("androidx.activity:activity-compose:1.10.1")
     implementation("androidx.core:core-ktx:1.16.0")
     implementation("androidx.lifecycle:lifecycle-runtime-compose:2.9.2")
+    implementation("androidx.work:work-runtime-ktx:2.10.3")
+    implementation("androidx.browser:browser:1.8.0")
     debugImplementation("androidx.compose.ui:ui-tooling")
     debugImplementation("androidx.compose.ui:ui-test-manifest")
 
     testImplementation("junit:junit:4.13.2")
+    testImplementation("org.json:json:20250517") // the real thing; Android's is a stub in unit tests
     androidTestImplementation(bom)
     androidTestImplementation("androidx.compose.ui:ui-test-junit4")
     androidTestImplementation("androidx.test.ext:junit:1.2.1")

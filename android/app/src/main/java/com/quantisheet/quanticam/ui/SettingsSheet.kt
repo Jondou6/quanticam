@@ -14,6 +14,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -40,16 +41,19 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.focusTarget
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -66,6 +70,7 @@ import com.quantisheet.quanticam.Spot
 import com.quantisheet.quanticam.Stamp
 import com.quantisheet.quanticam.StampPainter
 import com.quantisheet.quanticam.Where
+import com.quantisheet.quanticam.upload.AutoUpload
 import kotlinx.coroutines.delay
 import java.util.Date
 
@@ -84,18 +89,27 @@ fun SettingsSheet(open: Boolean, askLocation: () -> Unit, onClose: () -> Unit) {
             val shape = RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp)
             Column(
                 Modifier.statusBarsPadding().padding(top = 24.dp).fillMaxSize().clip(shape).background(P.card).border(BorderStroke(0.75.dp, P.hairline), shape)
-                    .clickable(remember { MutableInteractionSource() }, null) {},
+                    // Keeps taps off the camera behind. Not clickable(), which would make a screen reader read the whole sheet as one button.
+                    .pointerInput(Unit) { detectTapGestures {} },
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                Box(Modifier.padding(top = 10.dp, bottom = 4.dp).size(36.dp, 5.dp).clip(CircleShape).background(P.faint))
-                SettingsBody(askLocation, onClose)
+                // Android 8 always gives focus to the first thing that takes it. Without this that is the note, and its keyboard
+                // would open by itself whenever the folder or connect screen closes.
+                Box(Modifier.focusTarget().padding(top = 10.dp, bottom = 4.dp).size(36.dp, 5.dp).clip(CircleShape).background(P.faint))
+                var picking by remember { mutableStateOf(false) }
+                var connecting by remember { mutableStateOf(false) }
+                Box {
+                    SettingsBody(askLocation, pickFolder = { picking = true }, connect = { connecting = true }, onClose)
+                    FolderPicker(picking) { picking = false }
+                    QuantiLinkConnect(connecting) { connecting = false }
+                }
             }
         }
     }
 }
 
 @Composable
-private fun SettingsBody(askLocation: () -> Unit, onClose: () -> Unit) {
+private fun SettingsBody(askLocation: () -> Unit, pickFolder: () -> Unit, connect: () -> Unit, onClose: () -> Unit) {
     run {
         val s = Prefs.stamp
         fun set(f: (Stamp) -> Stamp) = Prefs.stamp(f(Prefs.stamp))
@@ -155,6 +169,8 @@ private fun SettingsBody(askLocation: () -> Unit, onClose: () -> Unit) {
             NoteField(s.note) { t -> set { it.copy(note = t.take(60)) } }
             Text("A line above the date, such as a job, site or name.", style = Type.footnote, color = P.soft, modifier = Modifier.padding(start = 6.dp, top = 8.dp))
 
+            UploadSection(pickFolder, connect)
+
             SectionLabel("Camera")
             Group {
                 ToggleRow("Microphone", Prefs.mic, words = "Records sound with videos", icon = if (Prefs.mic) Glyph.Mic else Glyph.MicOff) { Prefs.mic(it) }
@@ -165,7 +181,8 @@ private fun SettingsBody(askLocation: () -> Unit, onClose: () -> Unit) {
             Segmented(Quality.entries, Prefs.quality, { it.label }) { Prefs.quality(it) }
 
             Text(
-                "Photos are saved to Pictures/QuantiCam and videos to Movies/QuantiCam, so they appear in Google Photos and your gallery. QuantiCam has no internet access and keeps nothing else.",
+                "Photos are saved to Pictures/QuantiCam and videos to Movies/QuantiCam, so they appear in Google Photos and your gallery. " +
+                    "Nothing is uploaded unless you turn on auto-upload, and then only photos, straight to the folder you picked.",
                 style = Type.footnote, color = P.faint, modifier = Modifier.padding(start = 6.dp, end = 6.dp, top = 22.dp),
             )
         }
