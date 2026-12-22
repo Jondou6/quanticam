@@ -51,6 +51,7 @@ import androidx.core.content.ContextCompat
 import androidx.exifinterface.media.ExifInterface
 import androidx.lifecycle.LifecycleOwner
 import com.quantisheet.quanticam.upload.AutoUpload
+import com.quantisheet.quanticam.upload.Photo
 import java.io.File
 import java.io.FileOutputStream
 import java.text.SimpleDateFormat
@@ -215,7 +216,7 @@ class CameraEngine(private val context: Context, val view: PreviewView) {
         ic.takePicture(work, object : ImageCapture.OnImageCapturedCallback() {
             override fun onCaptureSuccess(image: ImageProxy) {
                 val uri = try { savePhoto(image, at, s, place) } catch (e: Exception) { Log.e(TAG, "photo", e); null } finally { image.close() }
-                if (uri != null) AutoUpload.photoSaved(uri, photoName(at), at.time)
+                if (uri != null) AutoUpload.photoSaved(Photo(uri, photoName(at), at.time), s.note)
                 main.execute { busy = false; if (uri != null) { last = uri; lastIsVideo = false } else problem = "The photo couldn't be saved." }
             }
             override fun onError(e: ImageCaptureException) { Log.e(TAG, "photo", e); main.execute { busy = false; problem = "The photo couldn't be taken." } }
@@ -332,6 +333,22 @@ class CameraEngine(private val context: Context, val view: PreviewView) {
         val vid = newest(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, "Movies/QuantiCam")
         val pick = listOfNotNull(img?.let { Triple(it.first, it.second, false) }, vid?.let { Triple(it.first, it.second, true) }).maxByOrNull { it.second } ?: return
         main.execute { if (last == null) { last = pick.first; lastIsVideo = pick.third } }
+    }
+
+    /** Every photo QuantiCam saved, newest first. Needs no permission to read the gallery: Android always shows an app its own. */
+    fun photos(): List<Photo> {
+        val c = MediaStore.Images.Media.EXTERNAL_CONTENT_URI
+        val (where, arg) = if (LEGACY) "${MediaStore.MediaColumns.DATA} LIKE ?" to "%/Pictures/QuantiCam/%" else "${MediaStore.MediaColumns.RELATIVE_PATH} LIKE ?" to "Pictures/QuantiCam%"
+        val out = ArrayList<Photo>()
+        try {
+            context.contentResolver.query(c, arrayOf(MediaStore.MediaColumns._ID, MediaStore.MediaColumns.DISPLAY_NAME, MediaStore.Images.Media.DATE_TAKEN, MediaStore.MediaColumns.DATE_ADDED), where, arrayOf(arg), null)?.use {
+                while (it.moveToNext()) {
+                    val taken = it.getLong(2)
+                    out += Photo(Uri.withAppendedPath(c, it.getLong(0).toString()), it.getString(1) ?: continue, if (taken > 0) taken else it.getLong(3) * 1000)
+                }
+            }
+        } catch (e: Exception) { Log.w(TAG, "can't list photos", e) }
+        return out.sortedByDescending { it.takenAt }
     }
 
     fun close() { recording?.stop(); provider?.unbindAll(); work.shutdown(); photoEffect.close(); videoEffect.close(); glThreads.forEach { it.quitSafely() } }

@@ -101,7 +101,7 @@ class UploadTour {
         repeat(10) { Thread.sleep(200); compose.waitForIdle(); assertEquals("the keyboard came back", false, up()) }
     }
 
-    @After fun tidy() { ins.runOnMainSync { AutoUpload.signOut(); AutoUpload.standIn = null }; dropbox.close(); quantiLink.close() }
+    @After fun tidy() { ins.runOnMainSync { AutoUpload.signOut(); AutoUpload.standIn = null; Prefs.stamp(Prefs.stamp.copy(note = "")) }; dropbox.close(); quantiLink.close() }
 
     @Test fun photosGoToTheChosenFolder() {
         compose.waitUntil(20_000) { compose.activity.engine != null }
@@ -152,6 +152,47 @@ class UploadTour {
         ins.runOnMainSync { AutoUpload.turn(false) }
         shoot(); Thread.sleep(4000)
         assertEquals(n, uploads().size); assertEquals(0, AutoUpload.waiting)
+    }
+
+    @Test fun photosCanBeSentByHandIntoAFolderForTheNote() {
+        compose.waitUntil(20_000) { compose.activity.engine != null }
+        ins.runOnMainSync {
+            AutoUpload.pretend(dropbox.hosts, "refresh", "jobs@example.com", Folder("QuantiCam", "/QuantiCam")); AutoUpload.turn(false)
+            Prefs.stamp(Prefs.stamp.copy(note = "12 Main St: roof"))
+        }
+        Thread.sleep(6000)
+        fun paths() = uploads().map { JSONObject(it.headers["dropbox-api-arg"]!!).getString("path") }
+
+        // Auto-upload is off, so nothing goes by itself, and the camera offers to send the last photo.
+        repeat(3) { shoot(); Thread.sleep(1200) }
+        assertEquals(0, uploads().size)
+        compose.onNodeWithTag("upload-line-where", useUnmergedTree = true).assertTextEquals("Dropbox / QuantiCam / 12 Main St roof"); screen("12-offer")
+        compose.onNodeWithTag("upload-line-last", useUnmergedTree = true).performClick()
+        compose.waitUntil(60_000) { uploads().size == 1 && AutoUpload.waiting == 0 }
+        assertEquals(paths().single(), true, paths().single().startsWith("/QuantiCam/12 Main St roof/QuantiCam 2"))
+        assertArrayEquals(ctx.contentResolver.openInputStream(engine.last!!)!!.use { it.readBytes() }, uploads().single().body)
+        says("Uploaded "); screen("13-last-sent")
+
+        // The two before it, picked from a grid of QuantiCam's own photos. With no connection to Dropbox they wait.
+        compose.onNodeWithTag("settings").performClick()
+        compose.onNodeWithTag("upload-photos").performScrollTo(); screen("14-settings-by-hand")
+        compose.onNodeWithTag("upload-photos").performClick(); waitFor("photo-2")
+        compose.onNodeWithTag("photos-send").assertIsNotEnabled()
+        compose.onNodeWithTag("photo-1").performClick(); compose.onNodeWithTag("photo-2").performClick()
+        Thread.sleep(1500); screen("15-picked")
+        busy = true
+        compose.onNodeWithTag("photos-send").performClick()
+        compose.waitUntil(15_000) { AutoUpload.waiting == 2 }
+        compose.waitUntil(60_000) { uploads().size >= 2 }
+        compose.waitUntil(15_000) { AutoUpload.canRetry }; assertEquals(2, AutoUpload.waiting)
+        busy = false
+        compose.onNodeWithTag("upload-retry").performScrollTo().performClick()
+        compose.waitUntil(60_000) { AutoUpload.waiting == 0 }
+        assertEquals("three different photos", 3, paths().distinct().size); assertEquals(true, paths().all { it.startsWith("/QuantiCam/12 Main St roof/") })
+
+        // Without a folder for each note, or after picking a folder, photos go right where it says.
+        compose.onNodeWithTag("upload-by-note").performScrollTo().performClick()
+        assertEquals("Dropbox / QuantiCam", AutoUpload.where)
     }
 
     @Test fun photosGoToQuantiLink() {

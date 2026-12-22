@@ -4,7 +4,14 @@ package com.quantisheet.quanticam.upload
  * A folder on a cloud service. [path] is what the service understands (the top level is empty); [shown] is how to write it
  * for the person.
  */
-data class Folder(val name: String, val path: String, val shown: String = path)
+data class Folder(val name: String, val path: String, val shown: String = path) {
+    /** The folder inside this one for photos with [note] on them, or this one when there is no note. */
+    fun forNote(note: String): Folder = folderName(note)?.let { Folder(it, "$path/$it", "$shown/$it") } ?: this
+}
+
+/** A stamp's note as a folder name that Dropbox, Windows and Mac all accept, or null if nothing of it is left. */
+fun folderName(note: String): String? =
+    note.map { if (it.isISOControl() || it in "/\\:*?\"<>|") ' ' else it }.joinToString("").trim { it.isWhitespace() || it == '.' }.replace(Regex("\\s+"), " ").ifEmpty { null }
 
 /** Who is signed in, and where their photos go unless they pick another folder. */
 data class Account(val label: String, val home: Folder)

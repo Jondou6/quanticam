@@ -1,3 +1,5 @@
+import ImageIO
+import UIKit
 import XCTest
 @testable import QuantiCam
 
@@ -146,6 +148,37 @@ final class UploadTests: XCTestCase {
         XCTAssertEqual(p(507, ""), .refused("Your QuantiLink storage is full."))
         XCTAssertEqual(p(503, ""), .tryLater("QuantiLink is busy.")); XCTAssertEqual(p(429, ""), .tryLater("QuantiLink is busy."))
         XCTAssertEqual(p(404, "<html>"), .refused("That address didn't answer like QuantiLink (404)."))
+    }
+
+    func testANoteNamesTheFolder() {
+        let home = Folder(name: "QuantiCam", path: "/QuantiCam")
+        XCTAssertEqual(home.forNote("  12 Main St. "), Folder(name: "12 Main St", path: "/QuantiCam/12 Main St"))
+        XCTAssertEqual(home.forNote("Unit 4/B: roof?").path, "/QuantiCam/Unit 4 B roof")
+        XCTAssertEqual(Folder(name: "Dropbox", path: "").forNote("Café Zoë").path, "/Café Zoë")
+        for nothing in ["", "   ", "..", " / ", "?"] { XCTAssertEqual(home.forNote(nothing), home, nothing) }
+    }
+
+    func testAPhotoLinedUpByAnEarlierBuildStillLoads() throws {
+        let w = try JSONDecoder().decode(Waiting.self, from: Data(#"{"id":"1","name":"a.jpg","takenAt":0,"folder":"/f"}"#.utf8))
+        XCTAssertNil(w.byHand)
+    }
+
+    /// Picked photos are named after the moment they were taken when QuantiCam took them, and keep their own name otherwise.
+    func testPickedPhotosKeepTheirTimeAndName() throws {
+        func jpeg(_ software: String) throws -> Data {
+            let f = UIGraphicsImageRendererFormat(); f.scale = 1
+            let cg = try XCTUnwrap(UIGraphicsImageRenderer(size: CGSize(width: 8, height: 8), format: f).image { $0.fill(CGRect(x: 0, y: 0, width: 8, height: 8)) }.cgImage)
+            let out = NSMutableData(), dest = try XCTUnwrap(CGImageDestinationCreateWithData(out, "public.jpeg" as CFString, 1, nil))
+            CGImageDestinationAddImage(dest, cg, [kCGImagePropertyExifDictionary: [kCGImagePropertyExifDateTimeOriginal: "2026:12:20 16:51:07"], kCGImagePropertyTIFFDictionary: [kCGImagePropertyTIFFSoftware: software]] as CFDictionary)
+            XCTAssertTrue(CGImageDestinationFinalize(dest))
+            return out as Data
+        }
+        let ours = PickedPhoto(try jpeg("QuantiCam"), suggested: "IMG_0042", ext: "jpeg", fallback: at)
+        XCTAssertEqual(ours.name, "QuantiCam 2026-12-20 16-51-07.jpg")
+        XCTAssertEqual(CameraModel.name.string(from: ours.takenAt), "2026-12-20 16-51-07")
+        XCTAssertEqual(PickedPhoto(try jpeg("Other"), suggested: "IMG_0042", ext: "heic", fallback: at).name, "IMG_0042.heic")
+        let plain = PickedPhoto(Data([1]), suggested: nil, ext: "", fallback: at)
+        XCTAssertEqual(plain.takenAt, at); XCTAssertEqual(plain.name, "Photo \(CameraModel.name.string(from: at)).jpg")
     }
 
     func testTheQueueKeepsPhotosOldestFirstUntilRemoved() throws {

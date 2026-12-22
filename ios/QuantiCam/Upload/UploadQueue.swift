@@ -1,7 +1,9 @@
 import Foundation
 
-/// A photo waiting to go up. The folder is fixed when the photo is taken, so changing it later moves only new photos.
-struct Waiting: Codable, Equatable { var id = UUID().uuidString; let name: String, takenAt: Date, folder: String }
+/// A photo waiting to go up. The folder is fixed when the photo is taken or picked, so changing it later moves only new
+/// photos. `byHand` marks one the person sent themselves, which goes even while auto-upload is off. It is optional because
+/// photos lined up by an earlier build don't have it.
+struct Waiting: Codable, Equatable { var id = UUID().uuidString; let name: String, takenAt: Date, folder: String; var byHand: Bool? = nil }
 
 /// The photos still to send, each a copy on disk with a note beside it, so they survive the app closing and the phone
 /// restarting. QuantiCam can't read the Photos library back (it only asks to add), hence the copy. It is removed once sent.

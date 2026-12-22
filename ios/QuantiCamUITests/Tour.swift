@@ -135,6 +135,54 @@ final class Tour: XCTestCase {
         XCTAssertTrue(app.staticTexts["Dropbox / Jobs / 12 Main St"].waitForExistence(timeout: 10) || folder.label.contains("Dropbox / Jobs / 12 Main St"))
     }
 
+    /// Sending photos by hand while auto-upload is off, into a folder named after the note.
+    func testUploadByHand() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-demo", "-demo-upload"]
+        app.launch()
+        XCTAssertTrue(app.buttons["shutter"].waitForExistence(timeout: 40))
+        if app.buttons["mode-photo"].exists { app.buttons["mode-photo"].tap() }
+        openSettings(app)
+        let note = app.textFields["note"], every = app.switches["upload-on"], pick = app.buttons["upload-photos"]
+        for _ in 0..<6 where !(note.exists && note.isHittable) { app.swipeUp(); sleep(1) }
+        note.tap(); note.typeText("12 Main St: roof\n")
+        for _ in 0..<6 where !(pick.exists && pick.isHittable) { app.swipeUp(); sleep(1) }
+        setSwitch(app, "upload-on", on: false)
+        if (every.value as? String) != "0" { every.switches.firstMatch.tap() }
+        XCTAssertEqual(every.value as? String, "0")
+        XCTAssertTrue(app.buttons["upload-folder"].label.contains("Dropbox / QuantiCam / 12 Main St roof"), app.buttons["upload-folder"].label)
+        sleep(1); keep(app, "16-by-hand-settings")
+        closeSettings(app)
+
+        // Off, so the photo stays here until it is sent by hand.
+        app.buttons["shutter"].tap()
+        let last = app.buttons["upload-line-last"], line = app.buttons["upload-line"]
+        XCTAssertTrue(last.waitForExistence(timeout: 10))
+        XCTAssertTrue(line.label.contains("Dropbox / QuantiCam / 12 Main St roof"), line.label)
+        keep(app, "17-offer")
+        last.tap()
+        wait(for: [expectation(for: NSPredicate(format: "label CONTAINS 'Uploaded '"), evaluatedWith: line)], timeout: 20)
+        keep(app, "18-last-sent")
+
+        // Earlier photos, from iOS's own picker. The simulator's library has a few of its own.
+        openSettings(app)
+        for _ in 0..<6 where !(pick.exists && pick.isHittable) { app.swipeUp(); sleep(1) }
+        pick.tap()
+        let photos = app.images.matching(NSPredicate(format: "label BEGINSWITH 'Photo'"))
+        XCTAssertTrue(photos.element(boundBy: 1).waitForExistence(timeout: 30))
+        sleep(2)
+        photos.element(boundBy: 0).tap(); photos.element(boundBy: 1).tap()
+        sleep(1); keep(app, "19-picker")
+        app.buttons["Add"].firstMatch.tap()
+        let status = app.staticTexts["upload-status"]
+        wait(for: [expectation(for: NSPredicate(format: "label BEGINSWITH '3 uploaded'"), evaluatedWith: status)], timeout: 40)
+        keep(app, "20-picked-sent")
+
+        // Leave no note behind for the next run.
+        for _ in 0..<6 where !(note.exists && note.isHittable) { app.swipeDown(); sleep(1) }
+        note.tap(); note.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 20) + "\n")
+    }
+
     /// Connecting QuantiLink instead, with a pretend QuantiLink inside the app.
     func testQuantiLink() {
         let app = XCUIApplication()

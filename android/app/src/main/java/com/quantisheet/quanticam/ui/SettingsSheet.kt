@@ -70,13 +70,13 @@ import com.quantisheet.quanticam.Spot
 import com.quantisheet.quanticam.Stamp
 import com.quantisheet.quanticam.StampPainter
 import com.quantisheet.quanticam.Where
-import com.quantisheet.quanticam.upload.AutoUpload
+import com.quantisheet.quanticam.upload.Photo
 import kotlinx.coroutines.delay
 import java.util.Date
 
 /** A sheet that slides up over the camera. Drawn in the same window, so Back and tests reach it directly. */
 @Composable
-fun SettingsSheet(open: Boolean, askLocation: () -> Unit, onClose: () -> Unit) {
+fun SettingsSheet(open: Boolean, askLocation: () -> Unit, photos: () -> List<Photo>, onClose: () -> Unit) {
     BackHandler(open, onClose)
     Box(Modifier.fillMaxSize()) {
         AnimatedVisibility(open, enter = fadeIn(), exit = fadeOut()) {
@@ -98,10 +98,12 @@ fun SettingsSheet(open: Boolean, askLocation: () -> Unit, onClose: () -> Unit) {
                 Box(Modifier.focusTarget().padding(top = 10.dp, bottom = 4.dp).size(36.dp, 5.dp).clip(CircleShape).background(P.faint))
                 var picking by remember { mutableStateOf(false) }
                 var connecting by remember { mutableStateOf(false) }
+                var sending by remember { mutableStateOf(false) }
                 Box {
-                    SettingsBody(askLocation, pickFolder = { picking = true }, connect = { connecting = true }, onClose)
+                    SettingsBody(askLocation, pickFolder = { picking = true }, connect = { connecting = true }, send = { sending = true }, onClose)
                     FolderPicker(picking) { picking = false }
                     QuantiLinkConnect(connecting) { connecting = false }
+                    PhotoPicker(sending, photos) { sending = false }
                 }
             }
         }
@@ -109,7 +111,7 @@ fun SettingsSheet(open: Boolean, askLocation: () -> Unit, onClose: () -> Unit) {
 }
 
 @Composable
-private fun SettingsBody(askLocation: () -> Unit, pickFolder: () -> Unit, connect: () -> Unit, onClose: () -> Unit) {
+private fun SettingsBody(askLocation: () -> Unit, pickFolder: () -> Unit, connect: () -> Unit, send: () -> Unit, onClose: () -> Unit) {
     run {
         val s = Prefs.stamp
         fun set(f: (Stamp) -> Stamp) = Prefs.stamp(f(Prefs.stamp))
@@ -169,7 +171,7 @@ private fun SettingsBody(askLocation: () -> Unit, pickFolder: () -> Unit, connec
             NoteField(s.note) { t -> set { it.copy(note = t.take(60)) } }
             Text("A line above the date, such as a job, site or name.", style = Type.footnote, color = P.soft, modifier = Modifier.padding(start = 6.dp, top = 8.dp))
 
-            UploadSection(pickFolder, connect)
+            UploadSection(pickFolder, connect, send)
 
             SectionLabel("Camera")
             Group {
@@ -182,7 +184,7 @@ private fun SettingsBody(askLocation: () -> Unit, pickFolder: () -> Unit, connec
 
             Text(
                 "Photos are saved to Pictures/QuantiCam and videos to Movies/QuantiCam, so they appear in Google Photos and your gallery. " +
-                    "Nothing is uploaded unless you turn on auto-upload, and then only photos, straight to the folder you picked.",
+                    "Nothing is uploaded unless you sign in under Auto-upload, and then only photos, straight to the folder shown there.",
                 style = Type.footnote, color = P.faint, modifier = Modifier.padding(start = 6.dp, end = 6.dp, top = 22.dp),
             )
         }

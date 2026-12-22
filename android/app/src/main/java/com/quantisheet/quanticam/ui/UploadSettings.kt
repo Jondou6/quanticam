@@ -83,7 +83,7 @@ import kotlinx.coroutines.withContext
 
 /** The Auto-upload part of Settings. Signed out it is one row; signed in it shows the folder, Wi-Fi and what is waiting. */
 @Composable
-fun UploadSection(pickFolder: () -> Unit, connect: () -> Unit) {
+fun UploadSection(pickFolder: () -> Unit, connect: () -> Unit, send: () -> Unit) {
     val ctx = LocalContext.current
     val u = AutoUpload
     SectionLabel("Auto-upload")
@@ -98,9 +98,15 @@ fun UploadSection(pickFolder: () -> Unit, connect: () -> Unit) {
         } else {
             ToggleRow("Upload every photo", u.on, Modifier.testTag("upload-on"), words = "To ${u.cloud.label}, in the background", icon = Glyph.CloudUp) { u.turn(it) }
             Hairline(48.dp)
-            LinkRow("Folder", u.where ?: "Choose a folder", Glyph.Folder, Modifier.testTag("upload-folder"), enabled = u.on, onClick = pickFolder)
+            LinkRow("Folder", u.where ?: "Choose a folder", Glyph.Folder, Modifier.testTag("upload-folder"), onClick = pickFolder)
             Hairline(48.dp)
-            ToggleRow("Wi-Fi only", u.wifiOnly, words = if (u.wifiOnly) "Photos wait until you're on Wi-Fi" else "Uses mobile data too", icon = Glyph.Wifi, enabled = u.on) { u.wifiOnly(it) }
+            if (u.cloud == Cloud.Dropbox) {
+                ToggleRow("Folder for each note", u.byNote, Modifier.testTag("upload-by-note"), words = "Named after the note, such as a job or site", icon = Glyph.Note) { u.byNote(it) }
+                Hairline(48.dp)
+            }
+            LinkRow("Upload photos", "Pick ones you took earlier", Glyph.Photos, Modifier.testTag("upload-photos"), onClick = send)
+            Hairline(48.dp)
+            ToggleRow("Wi-Fi only", u.wifiOnly, words = if (u.wifiOnly) "Photos wait until you're on Wi-Fi" else "Uses mobile data too", icon = Glyph.Wifi) { u.wifiOnly(it) }
             Hairline(48.dp)
             Row(Modifier.fillMaxWidth().padding(start = 48.dp, end = 8.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(who, style = Type.footnote, color = P.soft, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
@@ -111,13 +117,13 @@ fun UploadSection(pickFolder: () -> Unit, connect: () -> Unit) {
     val problem = u.problem
     val words = when {
         u.account == null -> problem ?: "Every photo you take also goes to a folder you pick, in the background."
-        u.on || problem != null -> u.status.words
+        u.on || u.waiting > 0 || problem != null -> u.status.words
         else -> null
     }
     if (words != null) Row(Modifier.fillMaxWidth().padding(start = 6.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(words, style = Type.footnote, color = if (problem != null) P.amber else P.soft, modifier = Modifier.weight(1f).testTag("upload-status"))
         if (u.signInNeeded) TextAction(if (u.cloud == Cloud.QuantiLink) "Connect" else "Sign in") { if (u.cloud == Cloud.QuantiLink) connect() else u.signIn(ctx) }
-        else if (u.on && u.canRetry) TextAction("Try again", Modifier.testTag("upload-retry")) { u.retry() }
+        else if (u.canRetry) TextAction("Try again", Modifier.testTag("upload-retry")) { u.retry() }
     }
 }
 
@@ -125,23 +131,31 @@ fun UploadSection(pickFolder: () -> Unit, connect: () -> Unit) {
 private fun TextAction(words: String, modifier: Modifier = Modifier, onClick: () -> Unit) =
     Text(words, style = Type.footnote.copy(fontWeight = FontWeight.SemiBold), color = P.ink, maxLines = 1, modifier = modifier.clip(RoundedCornerShape(8.dp)).clickable(role = Role.Button, onClick = onClick).padding(horizontal = 10.dp, vertical = 8.dp))
 
-/** One line on the camera: how uploads are going, and where the photos go. Pressing it opens Settings. */
+/**
+ * One line on the camera: how uploads are going, and where the photos go. Pressing it opens Settings. When the photo just
+ * taken isn't going by itself, it offers to send it and shows where to.
+ */
 @Composable
 fun UploadLine(modifier: Modifier = Modifier, settings: () -> Unit) {
     val u = AutoUpload
-    if (!u.on || u.account == null) return
+    if (!u.showing) return
     val s = u.status
+    val offer = u.offersLast
     val trouble = s.kind == Status.Kind.Trouble
     Row(
         modifier.testTag("upload-line").widthIn(max = 460.dp).fillMaxWidth().heightIn(min = 34.dp).clip(RoundedCornerShape(10.dp)).clickable(role = Role.Button, onClickLabel = "Open settings", onClick = settings).padding(horizontal = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(if (s.kind == Status.Kind.Done) Glyph.Check else Glyph.CloudUp, null, Modifier.size(15.dp), tint = if (trouble) P.amber else P.ink)
-        Text(
+        Icon(if (s.kind == Status.Kind.Done && !offer) Glyph.Check else Glyph.CloudUp, null, Modifier.size(15.dp), tint = if (trouble) P.amber else P.ink)
+        if (offer) {
+            Text(u.where.orEmpty(), style = Type.footnote, color = P.soft, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).testTag("upload-line-where").padding(start = 7.dp, end = 8.dp))
+            TextAction("Upload last photo", Modifier.testTag("upload-line-last")) { u.sendByHand(listOfNotNull(u.unsent)) }
+        } else Text(
             s.words, style = Type.footnote.copy(fontWeight = FontWeight.SemiBold), color = if (trouble) P.amber else P.ink, maxLines = if (trouble) 2 else 1, overflow = TextOverflow.Ellipsis,
             modifier = Modifier.testTag("upload-line-status").then(if (trouble) Modifier.weight(1f) else Modifier).padding(start = 7.dp, end = 12.dp),
         )
         when {
+            offer -> Unit
             u.signInNeeded -> TextAction("Fix", onClick = settings)
             u.canRetry -> { if (!trouble) Spacer(Modifier.weight(1f)); TextAction("Try again", Modifier.testTag("upload-line-retry")) { u.retry() } }
             !trouble -> Text(u.where.orEmpty(), style = Type.footnote, color = P.soft, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.End, modifier = Modifier.weight(1f).testTag("upload-line-where"))
@@ -246,7 +260,7 @@ private fun PickerBody(onClose: () -> Unit) {
         Box(
             Modifier.testTag("folder-use").padding(horizontal = 18.dp, vertical = 14.dp).fillMaxWidth().alpha(if (ready) 1f else 0.4f).clip(RoundedCornerShape(14.dp))
                 .background(Brush.verticalGradient(listOf(RedTop, RedBottom))).border(BorderStroke(0.75.dp, Color.White.copy(alpha = 0.2f)), RoundedCornerShape(14.dp))
-                .clickable(enabled = ready, role = Role.Button) { away(); AutoUpload.folder(picked()); onClose() }.padding(vertical = 14.dp),
+                .clickable(enabled = ready, role = Role.Button) { away(); AutoUpload.pick(picked()); onClose() }.padding(vertical = 14.dp),
             contentAlignment = Alignment.Center,
         ) { Text(if (inside) "Upload to ${here.name}" else "Pick a folder", style = Type.headline, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 16.dp)) }
     }
@@ -331,7 +345,7 @@ private fun NewFolder(onMake: (String) -> Unit) {
 }
 
 @Composable
-private fun SmallRound(icon: ImageVector, label: String, modifier: Modifier = Modifier, enabled: Boolean = true, onClick: () -> Unit) {
+internal fun SmallRound(icon: ImageVector, label: String, modifier: Modifier = Modifier, enabled: Boolean = true, onClick: () -> Unit) {
     Box(modifier.size(36.dp).clip(CircleShape).background(P.fill).clickable(enabled = enabled, role = Role.Button, onClick = onClick).semantics { contentDescription = label }, contentAlignment = Alignment.Center) {
         Icon(icon, null, Modifier.size(18.dp), tint = P.ink)
     }
@@ -340,8 +354,8 @@ private fun SmallRound(icon: ImageVector, label: String, modifier: Modifier = Mo
 /** A small mark on the last-photo picture while photos are waiting, amber when something needs fixing. */
 @Composable
 fun UploadBadge(modifier: Modifier = Modifier) {
-    val trouble = AutoUpload.on && AutoUpload.problem != null
-    AnimatedVisibility(AutoUpload.on && (AutoUpload.waiting > 0 || trouble), modifier, enter = fadeIn(), exit = fadeOut()) {
+    val trouble = AutoUpload.account != null && AutoUpload.problem != null
+    AnimatedVisibility(AutoUpload.waiting > 0 || trouble, modifier, enter = fadeIn(), exit = fadeOut()) {
         Box(
             Modifier.testTag("upload-badge").size(22.dp).clip(CircleShape).background(P.raised).border(BorderStroke(0.75.dp, P.hairline), CircleShape)
                 .semantics { contentDescription = if (trouble) "Upload needs attention" else "Uploading" },

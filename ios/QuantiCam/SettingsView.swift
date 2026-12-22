@@ -92,7 +92,7 @@ struct SettingsView: View {
                 SectionLabel(text: "Video quality")
                 Segmented(options: Quality.allCases, chosen: $prefs.quality) { $0.label }
 
-                Text("Photos and videos are added to your Photos library. QuantiCam only asks to add, never to read your library. Nothing is uploaded unless you turn on auto-upload, and then only photos, straight to the folder you picked.")
+                Text("Photos and videos are added to your Photos library. QuantiCam only asks to add, never to read your library. Nothing is uploaded unless you sign in under Auto-upload, and then only photos, straight to the folder shown there.")
                     .font(.system(size: 13)).foregroundStyle(P.faint).frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 6).padding(.top, 22).padding(.bottom, 30)
             }
             .padding(.horizontal, 18)
