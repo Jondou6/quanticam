@@ -15,15 +15,21 @@ upload key can be replaced. The workflow never uploads to Google Play.
 - **Is all of the user data encrypted in transit?** Yes. Uploads and sign-in only use https.
 - **Do you provide a way to request that data is deleted?** People delete their photos in their own QuantiLink or Dropbox folder.
   Only answer yes if that meets Google's wording for QuantiLink accounts.
-- **Photos and videos, Photos:** collected, because photos sent to QuantiLink reach a service we run. Optional (off until the person
-  turns it on). Purpose: App functionality. Not processed only in passing: QuantiLink keeps them.
+- **Photos and videos, Photos:** collected, because photos sent to QuantiLink reach a service we run, whether auto-upload sends them or
+  the person picks them by hand. Optional (nothing is sent until the person connects an account). Purpose: App functionality. Not processed only in passing: QuantiLink keeps them.
 - **Personal info, Email address:** collected, optional, App functionality. QuantiCam reads the connected QuantiLink account's email to
   show which account is connected. The Dropbox account's email is shown on the phone and never reaches us.
 - **Location:** the stamp is worked out on the phone. If the location stamp is on, the place is part of an uploaded photo, so
   **Precise location** is collected too for photos sent to QuantiLink: optional, App functionality.
-- **Shared with other companies:** photos go to Dropbox only when the person connects their own Dropbox and turns it on. Google doesn't
+- **Shared with other companies:** photos go to Dropbox only when the person connects their own Dropbox. Google doesn't
   count a transfer the person starts and expects as sharing.
 - **Videos, sound, device ids, analytics, ads:** none leave the phone.
+
+## Permissions
+
+`INTERNET` and `ACCESS_NETWORK_STATE` are declared for uploads. Picking earlier photos adds no permission: the app lists only photos it
+saved itself, which Android 10 and later always allow. It doesn't ask for `READ_MEDIA_IMAGES`, so Play's photo and video permissions
+declaration isn't needed.
 
 ## Before it goes to review
 
@@ -44,5 +50,6 @@ and what they are for:
 
 Apply under Settings, Status, Apply for production. It asks for a description, the app's name, icon and website, and links to try
 the app and to the privacy policy. Suggested description: "QuantiCam is a camera for Android, iPhone and iPad that stamps the date, time
-and place on photos. If the person turns on auto-upload, each new photo is added to one Dropbox folder they pick. QuantiCam doesn't
+and place on photos. If the person connects Dropbox, photos are added to a folder they pick, as they are taken or when they choose them,
+with a folder for each job if they like. QuantiCam doesn't
 read, change or delete any files in Dropbox."

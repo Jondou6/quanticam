@@ -9,6 +9,8 @@ A camera for iPhone, iPad and Android that puts the date and time on photos and 
 - **Microphone on** by default for videos (can be turned off). Video quality 720p, 1080p or 4K.
 - **Auto-upload** (off by default): every photo also goes to a Dropbox or QuantiLink folder the person picks, in the background,
   named with the date and time it was taken. Wi-Fi only if they like. Videos aren't uploaded.
+- **By hand:** signed in, the last photo or any earlier ones can be sent too, whether auto-upload is on or off.
+- **A folder for each note** (Dropbox): photos go in `QuantiCam/<note>`, until the person picks another folder or turns it off.
 - No ads or tracking, and no account needed for the camera. Photos and videos go to the phone's gallery or Photos library.
 
 ## What is where
@@ -26,7 +28,9 @@ A camera for iPhone, iPad and Android that puts the date and time on photos and 
 ## Auto-upload
 
 Photos are saved to the gallery first, then queued on disk and sent by WorkManager (Android) or a background `URLSession`
-(iOS), so uploads survive a lost connection, the app closing and a restart. The folder is fixed when a photo is taken.
+(iOS), so uploads survive a lost connection, the app closing and a restart. The folder is fixed when a photo is taken or picked.
+Photos sent by hand use the same queue. Neither app asks to read the photo library: Android lists only photos QuantiCam saved itself
+(ones from before a reinstall don't show), and iOS uses Apple's photo picker, which hands over only what is picked.
 The lasting sign-in is kept in the iOS Keychain, or encrypted with a key from the Android Keystore.
 
 **QuantiLink** is connected with an access key the person makes in QuantiLink on the web (their name, Account settings,

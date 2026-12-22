@@ -1,4 +1,5 @@
 import Foundation
+import UniformTypeIdentifiers
 
 /// QuantiLink through its integration API (v1). A person connects with an access key they make in QuantiLink, so uploads
 /// are theirs in the audit log, folder permissions apply, and revoking the key there cuts QuantiCam off.
@@ -53,7 +54,8 @@ final class QuantiLink: UploadService {
     /// Sending the same photo twice leaves one copy: QuantiLink compares the contents, so it is safe to try again.
     func uploadRequest(folder: String, name: String, takenAt: Date) async throws -> URLRequest {
         var r = request("POST", "/api/v1/files?" + Self.place(folder) + "&" + Dropbox.form([("path", name)]))
-        r.setValue("image/jpeg", forHTTPHeaderField: "Content-Type")
+        // A photo picked by hand can be another kind, such as HEIC.
+        r.setValue(UTType(filenameExtension: (name as NSString).pathExtension)?.preferredMIMEType ?? "image/jpeg", forHTTPHeaderField: "Content-Type")
         return r
     }
 
