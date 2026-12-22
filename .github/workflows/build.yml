@@ -103,14 +103,14 @@ jobs:
     runs-on: macos-15
     permissions:
       contents: write
-    timeout-minutes: 45
+    timeout-minutes: 60
     defaults: { run: { working-directory: ios } }
     steps:
       - uses: actions/checkout@v5
       - name: Make the Xcode project
         run: brew install xcodegen >/dev/null && xcodegen generate
       - name: Build for iPhone and iPad (unsigned)
-        run: set -o pipefail; xcodebuild -project QuantiCam.xcodeproj -scheme QuantiCam -sdk iphoneos -configuration Release CODE_SIGNING_ALLOWED=NO build | tail -30
+        run: set -o pipefail; xcodebuild -project QuantiCam.xcodeproj -scheme QuantiCam -sdk iphoneos -configuration Release CODE_SIGNING_ALLOWED=NO -derivedDataPath ../dd build | tail -30; plutil -extract UIUserInterfaceStyle raw ../dd/Build/Products/Release-iphoneos/QuantiCam.app/Info.plist
       - name: Unit tests and the tour on an iPhone and an iPad simulator
         run: |
           phone=$(xcrun simctl list devices available -j | python3 -c "import json,sys; d=json.load(sys.stdin)['devices']; print(next(x['name'] for k in sorted(d, reverse=True) if 'iOS' in k for x in d[k] if x['name'].startswith('iPhone') and 'Pro Max' in x['name']))")
@@ -125,8 +125,12 @@ jobs:
           done
           ok=0
           set -o pipefail
-          xcodebuild -project QuantiCam.xcodeproj -scheme QuantiCam -destination "platform=iOS Simulator,name=$phone" -resultBundlePath ../phone.xcresult test | tail -40 || ok=1
-          xcodebuild -project QuantiCam.xcodeproj -scheme QuantiCam -destination "platform=iOS Simulator,name=$pad" -only-testing:QuantiCamUITests -resultBundlePath ../pad.xcresult test | tail -40 || ok=1
+          # The quick tests first. If one fails, it says so within minutes instead of after the whole tour.
+          xcodebuild -project QuantiCam.xcodeproj -scheme QuantiCam -destination "platform=iOS Simulator,name=$phone" -only-testing:QuantiCamTests test > ../unit.log 2>&1 || { grep -E "error:|Test Case .*failed" ../unit.log || tail -40 ../unit.log; exit 1; }
+          grep "Executed" ../unit.log | tail -1
+          xcodebuild -project QuantiCam.xcodeproj -scheme QuantiCam -destination "platform=iOS Simulator,name=$phone" -only-testing:QuantiCamUITests -resultBundlePath ../phone.xcresult test | tee ../phone.log | tail -20 || ok=1
+          xcodebuild -project QuantiCam.xcodeproj -scheme QuantiCam -destination "platform=iOS Simulator,name=$pad" -only-testing:QuantiCamUITests -resultBundlePath ../pad.xcresult test | tee ../pad.log | tail -20 || ok=1
+          echo "What failed:"; grep -hE "error:|Test Case .*(passed|failed)" ../phone.log ../pad.log || true
           exit $ok
       - name: Pictures of each screen
         if: always()

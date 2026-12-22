@@ -18,13 +18,16 @@ final class Tour: XCTestCase {
 
     /// Closes Settings, scrolling back up to its Done button first (on iPhone a swipe at the top may close the sheet itself).
     private func closeSettings(_ app: XCUIApplication) {
-        for _ in 0..<4 {
+        for _ in 0..<8 {
             let done = app.buttons["done"]
             if !done.exists { return }
             if done.isHittable { done.tap(); sleep(1); return }
             app.swipeDown(); sleep(1)
         }
     }
+
+    /// A simulator that has just started can take minutes to open an app for the first time.
+    private func opened(_ app: XCUIApplication) -> Bool { app.buttons["shutter"].waitForExistence(timeout: 240) }
 
     private func openSettings(_ app: XCUIApplication) {
         app.buttons["settings"].tap()
@@ -43,7 +46,7 @@ final class Tour: XCTestCase {
         let app = XCUIApplication()
         app.launchArguments = ["-demo"]
         app.launch()
-        XCTAssertTrue(app.buttons["shutter"].waitForExistence(timeout: 40))
+        XCTAssertTrue(opened(app))
         if app.buttons["mode-photo"].exists { app.buttons["mode-photo"].tap() }
 
         // Location stamp on, Film look.
@@ -73,7 +76,7 @@ final class Tour: XCTestCase {
         let app = XCUIApplication()
         app.launchArguments = ["-demo"]
         app.launch()
-        XCTAssertTrue(app.buttons["shutter"].waitForExistence(timeout: 40))
+        XCTAssertTrue(opened(app))
         sleep(2); keep(app, "1-photo")
 
         app.buttons["shutter"].tap()
@@ -87,9 +90,7 @@ final class Tour: XCTestCase {
         sleep(1); keep(app, "3b-settings-location")
         app.swipeUp(); sleep(1); keep(app, "4-settings-more")
         app.swipeUp(); sleep(1); keep(app, "5-settings-end")
-        app.swipeDown(); app.swipeDown(); sleep(1)
-        if app.buttons["done"].isHittable { app.buttons["done"].tap() } else { app.swipeDown(velocity: .fast) }
-        sleep(1)
+        closeSettings(app)
 
         app.buttons["mode-video"].tap()
         sleep(2); keep(app, "6-video")
@@ -104,7 +105,7 @@ final class Tour: XCTestCase {
         let app = XCUIApplication()
         app.launchArguments = ["-demo", "-demo-upload"]
         app.launch()
-        XCTAssertTrue(app.buttons["shutter"].waitForExistence(timeout: 40))
+        XCTAssertTrue(opened(app))
         if app.buttons["mode-photo"].exists { app.buttons["mode-photo"].tap() }
         app.buttons["shutter"].tap()
         // The camera itself says where photos go and that this one got there.
@@ -140,7 +141,7 @@ final class Tour: XCTestCase {
         let app = XCUIApplication()
         app.launchArguments = ["-demo", "-demo-upload"]
         app.launch()
-        XCTAssertTrue(app.buttons["shutter"].waitForExistence(timeout: 40))
+        XCTAssertTrue(opened(app))
         if app.buttons["mode-photo"].exists { app.buttons["mode-photo"].tap() }
         openSettings(app)
         let note = app.textFields["note"], every = app.switches["upload-on"], pick = app.buttons["upload-photos"]
@@ -194,7 +195,7 @@ final class Tour: XCTestCase {
         let app = XCUIApplication()
         app.launchArguments = ["-demo", "-demo-upload"]
         app.launch()
-        XCTAssertTrue(app.buttons["shutter"].waitForExistence(timeout: 40))
+        XCTAssertTrue(opened(app))
         openSettings(app)
         let out = app.buttons["upload-sign-out"], link = app.buttons["upload-quantilink"]
         for _ in 0..<6 where !(out.exists && out.isHittable) { app.swipeUp(); sleep(1) }
