@@ -101,7 +101,7 @@ fun UploadSection(pickFolder: () -> Unit, connect: () -> Unit, send: () -> Unit)
             LinkRow("Folder", u.where ?: "Choose a folder", Glyph.Folder, Modifier.testTag("upload-folder"), onClick = pickFolder)
             Hairline(48.dp)
             if (u.cloud == Cloud.Dropbox) {
-                ToggleRow("Folder for each note", u.byNote, Modifier.testTag("upload-by-note"), words = "Named after the note, such as a job or site", icon = Glyph.Note) { u.byNote(it) }
+                ToggleRow("Folder for each note", u.byNote, Modifier.testTag("upload-by-note"), words = "Each job or site gets its own", icon = Glyph.Note) { u.byNote(it) }
                 Hairline(48.dp)
             }
             LinkRow("Upload photos", "Pick ones you took earlier", Glyph.Photos, Modifier.testTag("upload-photos"), onClick = send)
@@ -148,7 +148,7 @@ fun UploadLine(modifier: Modifier = Modifier, settings: () -> Unit) {
     ) {
         Icon(if (s.kind == Status.Kind.Done && !offer) Glyph.Check else Glyph.CloudUp, null, Modifier.size(15.dp), tint = if (trouble) P.amber else P.ink)
         if (offer) {
-            Text(u.where.orEmpty(), style = Type.footnote, color = P.soft, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).testTag("upload-line-where").padding(start = 7.dp, end = 8.dp))
+            Text(u.where.orEmpty(), style = Type.footnote, color = P.soft, maxLines = 1, overflow = TextOverflow.StartEllipsis, modifier = Modifier.weight(1f).testTag("upload-line-where").padding(start = 7.dp, end = 8.dp))
             TextAction("Upload last photo", Modifier.testTag("upload-line-last")) { u.sendByHand(listOfNotNull(u.unsent)) }
         } else Text(
             s.words, style = Type.footnote.copy(fontWeight = FontWeight.SemiBold), color = if (trouble) P.amber else P.ink, maxLines = if (trouble) 2 else 1, overflow = TextOverflow.Ellipsis,
@@ -158,7 +158,7 @@ fun UploadLine(modifier: Modifier = Modifier, settings: () -> Unit) {
             offer -> Unit
             u.signInNeeded -> TextAction("Fix", onClick = settings)
             u.canRetry -> { if (!trouble) Spacer(Modifier.weight(1f)); TextAction("Try again", Modifier.testTag("upload-line-retry")) { u.retry() } }
-            !trouble -> Text(u.where.orEmpty(), style = Type.footnote, color = P.soft, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.End, modifier = Modifier.weight(1f).testTag("upload-line-where"))
+            !trouble -> Text(u.where.orEmpty(), style = Type.footnote, color = P.soft, maxLines = 1, overflow = TextOverflow.StartEllipsis, textAlign = TextAlign.End, modifier = Modifier.weight(1f).testTag("upload-line-where"))
         }
     }
 }

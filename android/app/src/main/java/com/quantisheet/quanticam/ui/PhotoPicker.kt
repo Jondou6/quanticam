@@ -94,7 +94,7 @@ private fun PhotoPickerBody(photos: () -> List<Photo>, onClose: () -> Unit) {
         }
         Hairline(0.dp)
         val n = chosen.size; val shape = RoundedCornerShape(14.dp)
-        Text("To ${AutoUpload.where.orEmpty()}", style = Type.footnote, color = P.soft, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center, modifier = Modifier.testTag("photos-where").fillMaxWidth().padding(start = 18.dp, end = 18.dp, top = 12.dp))
+        Text("To ${AutoUpload.where.orEmpty()}", style = Type.footnote, color = P.soft, maxLines = 1, overflow = TextOverflow.StartEllipsis, textAlign = TextAlign.Center, modifier = Modifier.testTag("photos-where").fillMaxWidth().padding(start = 18.dp, end = 18.dp, top = 12.dp))
         Box(
             Modifier.testTag("photos-send").padding(start = 18.dp, end = 18.dp, top = 10.dp, bottom = 14.dp).fillMaxWidth().alpha(if (n > 0) 1f else 0.4f).clip(shape)
                 .background(Brush.verticalGradient(listOf(RedTop, RedBottom))).border(BorderStroke(0.75.dp, Color.White.copy(alpha = 0.2f)), shape)

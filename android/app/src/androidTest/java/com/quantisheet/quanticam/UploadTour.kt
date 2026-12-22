@@ -75,7 +75,7 @@ class UploadTour {
     }
 
     private fun screen(name: String) {
-        ins.waitForIdleSync(); Thread.sleep(700)
+        compose.waitForIdle(); ins.waitForIdleSync(); Thread.sleep(700)
         ins.uiAutomation.takeScreenshot()?.let { b -> File(shots, "$name.png").outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 100, it) } }
     }
     private fun uploads() = dropbox.seen.filter { it.path == "/2/files/upload" }
@@ -90,15 +90,17 @@ class UploadTour {
         compose.onAllNodesWithTag("upload-line-status", useUnmergedTree = true).fetchSemanticsNodes().any { n -> n.config[SemanticsProperties.Text].first().text.startsWith(start) }
     }
     private fun seesText(t: String) = compose.waitUntil(15_000) { runCatching { compose.onNodeWithText(t).assertExists() }.isSuccess }
+    private fun keyboardUp(): Boolean {
+        var up = true
+        ins.runOnMainSync { up = ViewCompat.getRootWindowInsets(compose.activity.window.decorView)?.isVisible(WindowInsetsCompat.Type.ime()) == true }
+        return up
+    }
+    /** Opens the keyboard on a field, as a person has to before typing. Without this, a check that it went away can pass before it was ever up. */
+    private fun openKeyboard(tag: String) { compose.onNodeWithTag(tag).performClick(); compose.waitUntil(15_000) { keyboardUp() } }
     /** The keyboard must go away and stay away, not come back for another field. */
     private fun keyboardGone() {
-        fun up(): Boolean {
-            var up = true
-            ins.runOnMainSync { up = ViewCompat.getRootWindowInsets(compose.activity.window.decorView)?.isVisible(WindowInsetsCompat.Type.ime()) == true }
-            return up
-        }
-        compose.waitUntil(10_000) { !up() }
-        repeat(10) { Thread.sleep(200); compose.waitForIdle(); assertEquals("the keyboard came back", false, up()) }
+        compose.waitUntil(10_000) { !keyboardUp() }
+        repeat(10) { Thread.sleep(200); compose.waitForIdle(); assertEquals("the keyboard came back", false, keyboardUp()) }
     }
 
     @After fun tidy() { ins.runOnMainSync { AutoUpload.signOut(); AutoUpload.standIn = null; Prefs.stamp(Prefs.stamp.copy(note = "")) }; dropbox.close(); quantiLink.close() }
@@ -128,7 +130,7 @@ class UploadTour {
         compose.onNodeWithText("Jobs").performClick()
         compose.waitUntil(15_000) { runCatching { compose.onNodeWithText("No folders in here").assertExists() }.isSuccess }
         compose.onNodeWithTag("folder-new").performClick(); waitFor("folder-name")
-        compose.onNodeWithTag("folder-name").performTextInput("12 Main St"); screen("4-new-folder")
+        openKeyboard("folder-name"); compose.onNodeWithTag("folder-name").performTextInput("12 Main St"); screen("4-new-folder")
         compose.onNodeWithTag("folder-create").performClick()
         compose.waitUntil(15_000) { runCatching { compose.onNodeWithText("Upload to 12 Main St").assertExists(); compose.onNodeWithText("No folders in here").assertExists() }.isSuccess }
         compose.onNodeWithTag("folder-use").performClick()
@@ -205,11 +207,11 @@ class UploadTour {
         screen("7-connect")
 
         // A wrong key says so and connects nothing.
-        compose.onNodeWithTag("quantilink-key").performTextInput("qlt_bad")
+        openKeyboard("quantilink-key"); compose.onNodeWithTag("quantilink-key").performTextInput("qlt_bad")
         compose.onNodeWithTag("quantilink-go").performClick(); waitFor("quantilink-problem")
         assertNull(AutoUpload.account); keyboardGone(); screen("8-wrong-key")
 
-        compose.onNodeWithTag("quantilink-key").performTextReplacement("qlt_good")
+        openKeyboard("quantilink-key"); compose.onNodeWithTag("quantilink-key").performTextReplacement("qlt_good")
         compose.onNodeWithTag("quantilink-go").performClick()
         compose.waitUntil(15_000) { AutoUpload.account == "ann@example.com" }
         compose.waitUntil(15_000) { compose.onAllNodesWithTag("quantilink-connect").fetchSemanticsNodes().isEmpty() }

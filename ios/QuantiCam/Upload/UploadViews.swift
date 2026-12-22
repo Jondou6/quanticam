@@ -19,7 +19,7 @@ struct UploadSection: View {
                         .accessibilityIdentifier("upload-folder")
                     Hairline(inset: 50)
                     if u.cloud == .dropbox {
-                        ToggleRow(title: "Folder for each note", on: $u.byNote, words: "Named after the note, such as a job or site", symbol: "text.alignleft").accessibilityIdentifier("upload-by-note")
+                        ToggleRow(title: "Folder for each note", on: $u.byNote, words: "Each job or site gets its own", symbol: "text.alignleft").accessibilityIdentifier("upload-by-note")
                         Hairline(inset: 50)
                     }
                     LinkRow(title: "Upload photos", words: "Pick ones you took earlier", symbol: "photo.on.rectangle") { choosing = true }
@@ -99,7 +99,7 @@ struct UploadLine: View {
                             Spacer(minLength: 8)
                         }
                         if !trouble && !u.canRetry {
-                            Text(u.place ?? "").font(.system(size: 13)).foregroundStyle(P.soft).lineLimit(1).truncationMode(.middle).accessibilityIdentifier("upload-line-where")
+                            Text(u.place ?? "").font(.system(size: 13)).foregroundStyle(P.soft).lineLimit(1).truncationMode(.head).accessibilityIdentifier("upload-line-where")
                         }
                         if offer { Spacer(minLength: 0) }
                     }
