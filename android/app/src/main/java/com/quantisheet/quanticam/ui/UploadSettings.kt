@@ -117,7 +117,7 @@ fun UploadSection(pickFolder: () -> Unit, connect: () -> Unit, send: () -> Unit)
     val problem = u.problem
     val words = when {
         u.account == null -> problem ?: "Every photo you take also goes to a folder you pick, in the background."
-        u.on || u.waiting > 0 || problem != null -> u.status.words
+        u.on || u.sentByHand || u.waiting > 0 || problem != null -> u.status.words
         else -> null
     }
     if (words != null) Row(Modifier.fillMaxWidth().padding(start = 6.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {

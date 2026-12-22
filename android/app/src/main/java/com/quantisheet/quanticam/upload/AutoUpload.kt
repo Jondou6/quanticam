@@ -70,8 +70,8 @@ object AutoUpload {
     var byNote by mutableStateOf(false); private set
     /** The photo just taken, while it hasn't been sent, for sending it by hand. */
     var unsent by mutableStateOf<Photo?>(null); private set
-    /** Something was sent by hand since the app opened, so the camera says how it went even while auto-upload is off. */
-    private var sentByHand by mutableStateOf(false)
+    /** Something was sent by hand since the app opened, so the screens say how it went even while auto-upload is off. */
+    var sentByHand by mutableStateOf(false); private set
     var signingIn by mutableStateOf(false); private set
     var waiting by mutableIntStateOf(0); private set
     /** Something the person needs to know or fix, in words for the screen. */

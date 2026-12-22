@@ -7,6 +7,7 @@ import android.os.Build
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -202,6 +203,9 @@ class UploadTour {
         busy = false
         compose.onNodeWithTag("upload-retry").performScrollTo().performClick()
         compose.waitUntil(60_000) { AutoUpload.waiting == 0 }
+        // Settings says they arrived, though auto-upload is off.
+        compose.waitUntil(15_000) { runCatching { compose.onNodeWithTag("upload-status").assertTextContains("3 uploaded", substring = true) }.isSuccess }
+        compose.onNodeWithTag("upload-status").performScrollTo(); screen("16-picked-sent")
         assertEquals("three different photos", 3, paths().distinct().size); assertEquals(true, paths().all { it.startsWith("/QuantiCam/12 Main St roof/") })
 
         // Without a folder for each note, or after picking a folder, photos go right where it says.

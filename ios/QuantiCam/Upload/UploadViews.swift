@@ -54,7 +54,7 @@ struct UploadSection: View {
     }
 
     @ViewBuilder private var status: some View {
-        let words = u.account == nil ? u.problem ?? "Every photo you take also goes to a folder you pick, in the background." : u.on || u.waiting > 0 || u.problem != nil ? u.status.words : nil
+        let words = u.account == nil ? u.problem ?? "Every photo you take also goes to a folder you pick, in the background." : u.on || u.sentByHand || u.waiting > 0 || u.problem != nil ? u.status.words : nil
         if let words {
             HStack(spacing: 4) {
                 Text(words).font(.system(size: 13)).foregroundStyle(u.problem == nil ? P.soft : P.amber)

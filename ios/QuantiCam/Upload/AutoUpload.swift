@@ -28,8 +28,8 @@ final class AutoUpload: NSObject, ObservableObject {
     @Published private(set) var unsent: (jpeg: Data, at: Date)?
     /// How many picked photos the Photos library couldn't hand over.
     @Published var missed = 0
-    /// Something was sent by hand since the app opened, so the camera says how it went even while auto-upload is off.
-    @Published private var sentByHand = false
+    /// Something was sent by hand since the app opened, so the screens say how it went even while auto-upload is off.
+    @Published private(set) var sentByHand = false
     @Published private(set) var signingIn = false
     @Published private(set) var waiting = 0
     /// Something the person needs to know or fix, in words for the screen.
