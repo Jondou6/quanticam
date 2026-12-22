@@ -172,12 +172,12 @@ final class Tour: XCTestCase {
         XCTAssertTrue(photos.element(boundBy: 1).waitForExistence(timeout: 30))
         sleep(2)
         // The picker belongs to iOS, not QuantiCam, so its photos count as out of reach and are tapped by where they are.
-func press(_ i: Int) { photos.element(boundBy: i).coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap(); sleep(1) }
+        func press(_ i: Int) { photos.element(boundBy: i).coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap(); sleep(1) }
         press(1); press(2)
         // The picker says how many are chosen. A tap while it was still laying itself out can miss, so tap that one again.
-        func chosen(_ n: Int) -> Bool { app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", n == 1 ? "1 Photo" : "\(n) Photos")).firstMatch.waitForExistence(timeout: 5) }
-        if !chosen(2) { press(1) }
-        XCTAssertTrue(chosen(2))
+        let two = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS '2 Photos'")).firstMatch
+        if !two.waitForExistence(timeout: 5) { press(1) }
+        XCTAssertTrue(two.waitForExistence(timeout: 5))
         sleep(1); keep(app, "19-picker")
         app.buttons["Add"].firstMatch.tap()
         let status = app.staticTexts["upload-status"]
