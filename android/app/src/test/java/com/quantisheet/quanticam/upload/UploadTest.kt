@@ -102,6 +102,19 @@ class UploadTest {
 
     // ---- QuantiLink ----
 
+    @Test fun theStatusSaysWhatIsHappeningAndWhy() {
+        fun words(p: Progress) = p.status().words
+        assertEquals("Ready to upload", words(Progress()))
+        assertEquals("Uploading 1 photo", words(Progress(waiting = 1, doneToday = 4, lastTime = "8:37 AM")))
+        assertEquals("3 photos waiting for a connection", words(Progress(waiting = 3, online = false, wifiOnly = true, onWifi = false)))
+        assertEquals("3 photos waiting for Wi-Fi", words(Progress(waiting = 3, wifiOnly = true, onWifi = false)))
+        assertEquals("2 photos waiting to try again", words(Progress(waiting = 2, stalled = true)))
+        assertEquals("Uploaded 8:37 AM", words(Progress(doneToday = 1, lastTime = "8:37 AM", everDone = true)))
+        assertEquals("5 uploaded, last 8:37 AM", words(Progress(doneToday = 5, lastTime = "8:37 AM", everDone = true)))
+        assertEquals("Everything is uploaded", words(Progress(everDone = true)))
+        assertEquals(Status(Status.Kind.Trouble, "Your Dropbox is full."), Progress(problem = "Your Dropbox is full.", waiting = 1, doneToday = 5).status())
+    }
+
     @Test fun quantiLinkAddressesMustBeHttps() {
         assertEquals("https://consensusportal.com", QuantiLink.address(" ConsensusPortal.com/ "))
         assertEquals("https://files.example.com:8443", QuantiLink.address("https://files.example.com:8443/#/home"))

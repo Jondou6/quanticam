@@ -1,5 +1,6 @@
 import AuthenticationServices
 import Combine
+import Network
 import UIKit
 
 /// Auto-upload: when it is on, every photo also goes to a folder the person picked, on Dropbox or QuantiLink. Off until
@@ -25,6 +26,29 @@ final class AutoUpload: NSObject, ObservableObject {
     @Published private(set) var waiting = 0
     /// Something the person needs to know or fix, in words for the screen.
     @Published private(set) var problem: String? { didSet { d.set(problem, forKey: "upload.problem") } }
+
+    /// The last try failed for a passing reason, such as a busy server.
+    @Published private var stalled = false
+    @Published private var online = true
+    @Published private var onWifi = true
+    @Published private var doneToday = 0 { didSet { d.set(doneToday, forKey: "upload.doneToday") } }
+    @Published private var lastDone: Date? { didSet { d.set(lastDone, forKey: "upload.lastDone") } }
+    /// Follows the connection, only to say why photos are waiting. iOS decides by itself when to send.
+    private let connection = NWPathMonitor()
+
+    /// Where photos go, in full, such as "Dropbox / Jobs / 12 Main St".
+    var place: String? {
+        folder.map { f in ([cloud.label] + f.shown.split(separator: "/").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }).joined(separator: " / ") }
+    }
+
+    /// How uploads are going, in words for the camera and Settings.
+    var status: UploadStatus {
+        let today = lastDone.map(Calendar.current.isDateInToday) ?? false
+        return UploadProgress(problem: problem, waiting: waiting, stalled: stalled, online: online, wifiOnly: wifiOnly, onWifi: onWifi, doneToday: today ? doneToday : 0,
+                              lastTime: today ? lastDone!.formatted(date: .omitted, time: .shortened) : "", everDone: lastDone != nil).status
+    }
+    /// True when pressing "Try again" can help.
+    var canRetry: Bool { !signInNeeded && waiting > 0 && (problem != nil || stalled) }
 
     /// iOS hands this over when it wakes the app because background uploads finished.
     var wokenDone: (() -> Void)?
@@ -73,8 +97,15 @@ final class AutoUpload: NSObject, ObservableObject {
         on = d.bool(forKey: "upload.on"); wifiOnly = d.bool(forKey: "upload.wifiOnly"); account = d.string(forKey: "upload.account")
         folder = d.data(forKey: "upload.folder").flatMap { try? JSONDecoder().decode(Folder.self, from: $0) }
         problem = d.string(forKey: "upload.problem"); waiting = queue.all().count
+        doneToday = d.integer(forKey: "upload.doneToday"); lastDone = d.object(forKey: "upload.lastDone") as? Date
         if demo { account = "jobs@example.com"; folder = Folder(name: "QuantiCam", path: "/QuantiCam"); on = true }
         session = URLSession(configuration: config, delegate: self, delegateQueue: .main)
+        guard !demo else { return }
+        connection.pathUpdateHandler = { [weak self] p in
+            let online = p.status == .satisfied, cheap = !p.usesInterfaceType(.cellular)
+            Task { @MainActor in self?.online = online; self?.onWifi = cheap }
+        }
+        connection.start(queue: .global(qos: .utility))
     }
 
     // MARK: Settings
@@ -147,6 +178,7 @@ final class AutoUpload: NSObject, ObservableObject {
     func signOut() {
         turn(false); queue.clear()
         account = nil; folder = nil; wifiOnly = false; problem = nil; waiting = 0; tries = [:]; held = []
+        stalled = false; doneToday = 0; lastDone = nil
         if cloud == .dropbox { Task { await dropbox.signOut() } } else {
             store.set("quantilink.key", nil); store.set("quantilink.server", nil)
             quantiLink = QuantiLink(server: QuantiLink.home, key: "", session: calls)
@@ -168,7 +200,10 @@ final class AutoUpload: NSObject, ObservableObject {
     }
 
     /// The app came to the front (or was woken): give everything another try right away.
-    func opened() { held = []; tries = [:]; pump() }
+    func opened() { held = []; tries = [:]; stalled = false; pump() }
+
+    /// The person pressed "Try again": start over now instead of when iOS next gets to it.
+    func retry() { problem = nil; stopSending { self.opened() } }
 
     private func stopSending(then: (() -> Void)? = nil) {
         guard session != nil else { return }
@@ -213,16 +248,17 @@ final class AutoUpload: NSObject, ObservableObject {
         if (error as? URLError)?.code == .cancelled { return }
         let status = (task.response as? HTTPURLResponse)?.statusCode ?? 0
         if error == nil && status == 200 {
-            queue.remove(w); tries[id] = nil
+            queue.remove(w); tries[id] = nil; stalled = false
+            doneToday = (lastDone.map(Calendar.current.isDateInToday) ?? false) ? doneToday + 1 : 1; lastDone = Date()
             waiting = queue.all().count
             if held.isEmpty { problem = nil }
             return
         }
         tries[id, default: 0] += 1
-        guard error == nil else { pump(); return }
+        guard error == nil else { stalled = true; pump(); return }
         switch service.problem(status: status, body: body) {
         case .refused(let words) where cloud != .dropbox || status != 422: held.insert(id); problem = words
-        case .tryLater: pump()
+        case .tryLater: stalled = true; pump()
         // A QuantiLink key can't be renewed, only replaced, so the photo waits for the person.
         case .signInAgain where cloud == .quantiLink: held.insert(id); problem = cloud.signInWords
         default:

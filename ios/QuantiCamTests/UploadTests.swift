@@ -97,6 +97,19 @@ final class UploadTests: XCTestCase {
         return QuantiLink(server: "https://q.example", key: "qlt_1", session: URLSession(configuration: c))
     }
 
+    func testTheStatusSaysWhatIsHappeningAndWhy() {
+        func words(_ p: UploadProgress) -> String { p.status.words }
+        XCTAssertEqual(words(UploadProgress()), "Ready to upload")
+        XCTAssertEqual(words(UploadProgress(waiting: 1, doneToday: 4, lastTime: "8:37 AM")), "Uploading 1 photo")
+        XCTAssertEqual(words(UploadProgress(waiting: 3, online: false, wifiOnly: true, onWifi: false)), "3 photos waiting for a connection")
+        XCTAssertEqual(words(UploadProgress(waiting: 3, wifiOnly: true, onWifi: false)), "3 photos waiting for Wi-Fi")
+        XCTAssertEqual(words(UploadProgress(waiting: 2, stalled: true)), "2 photos waiting to try again")
+        XCTAssertEqual(words(UploadProgress(doneToday: 1, lastTime: "8:37 AM", everDone: true)), "Uploaded 8:37 AM")
+        XCTAssertEqual(words(UploadProgress(doneToday: 5, lastTime: "8:37 AM", everDone: true)), "5 uploaded, last 8:37 AM")
+        XCTAssertEqual(words(UploadProgress(everDone: true)), "Everything is uploaded")
+        XCTAssertEqual(UploadProgress(problem: "Your Dropbox is full.", waiting: 1, doneToday: 5).status, UploadStatus(kind: .trouble, words: "Your Dropbox is full."))
+    }
+
     func testQuantiLinkAddressesMustBeHttps() {
         XCTAssertEqual(QuantiLink.address(" ConsensusPortal.com/files "), "https://consensusportal.com")
         XCTAssertEqual(QuantiLink.address("https://q.example:8443/x"), "https://q.example:8443")

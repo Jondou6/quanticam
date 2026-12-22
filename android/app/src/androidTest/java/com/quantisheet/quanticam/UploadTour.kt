@@ -4,7 +4,9 @@ import android.Manifest
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.os.Build
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
@@ -84,6 +86,9 @@ class UploadTour {
     }
     private fun waitFor(tag: String) = compose.waitUntil(15_000) { compose.onAllNodesWithTag(tag).fetchSemanticsNodes().isNotEmpty() }
 
+    private fun says(start: String) = compose.waitUntil(15_000) {
+        compose.onAllNodesWithTag("upload-line-status", useUnmergedTree = true).fetchSemanticsNodes().any { n -> n.config[SemanticsProperties.Text].first().text.startsWith(start) }
+    }
     private fun seesText(t: String) = compose.waitUntil(15_000) { runCatching { compose.onNodeWithText(t).assertExists() }.isSuccess }
     /** The keyboard must go away and stay away, not come back for another field. */
     private fun keyboardGone() {
@@ -111,7 +116,8 @@ class UploadTour {
         assertEquals(true, Regex("/QuantiCam/QuantiCam \\d{4}-\\d\\d-\\d\\d \\d\\d-\\d\\d-\\d\\d\\.jpg").matches(arg.getString("path")))
         assertArrayEquals("the upload differs from the photo in the gallery", ctx.contentResolver.openInputStream(engine.last!!)!!.use { it.readBytes() }, sent.body)
         assertNotNull(BitmapFactory.decodeByteArray(sent.body, 0, sent.body.size))
-        screen("1-uploaded")
+        compose.onNodeWithTag("upload-line-where", useUnmergedTree = true).assertTextEquals("Dropbox / QuantiCam")
+        says("Uploaded "); screen("1-uploaded")
 
         // Pick another folder, making a new one inside it.
         compose.onNodeWithTag("settings").performClick()
@@ -134,10 +140,11 @@ class UploadTour {
         busy = true
         shoot()
         compose.waitUntil(60_000) { uploads().size >= 2 }
-        assertEquals(1, AutoUpload.waiting); screen("5-waiting")
+        says("1 photo waiting to try again"); assertEquals(1, AutoUpload.waiting); screen("5-waiting")
         busy = false
-        Thread.sleep(1000); ins.runOnMainSync { AutoUpload.kick() }
+        compose.onNodeWithTag("upload-line-retry", useUnmergedTree = true).performClick()
         compose.waitUntil(60_000) { AutoUpload.waiting == 0 }
+        says("2 uploaded, last "); screen("5b-sent")
         assertEquals(true, JSONObject(uploads().last().headers["dropbox-api-arg"]!!).getString("path").startsWith("/Jobs/12 Main St/"))
 
         // Off means off.
@@ -184,6 +191,8 @@ class UploadTour {
         val up = sent().single()
         assertEquals(up.path, true, Regex("/api/v1/files\\?space=s2&parent=f1&path=QuantiCam\\+\\d{4}-\\d\\d-\\d\\d\\+\\d\\d-\\d\\d-\\d\\d\\.jpg").matches(up.path))
         assertArrayEquals("the upload differs from the photo in the gallery", ctx.contentResolver.openInputStream(engine.last!!)!!.use { it.readBytes() }, up.body)
+        compose.onNodeWithTag("upload-line-where", useUnmergedTree = true).assertTextEquals("QuantiLink / Jobs / 12 Main St")
+        says("Uploaded "); screen("11-sent-to-quantilink")
         assertEquals("nothing may go to Dropbox", 0, dropbox.seen.size)
     }
 }

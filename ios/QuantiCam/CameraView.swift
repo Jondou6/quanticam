@@ -21,6 +21,8 @@ struct CameraView: View {
     var body: some View {
         VStack(spacing: 0) {
             topBar
+            // Where photos go and whether they got there. Videos aren't uploaded, so it isn't shown for them.
+            if !video { UploadLine { settings = true } }
             viewfinder
             bottom
         }

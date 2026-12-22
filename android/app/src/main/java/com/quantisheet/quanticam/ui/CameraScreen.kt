@@ -102,6 +102,9 @@ fun CameraScreen(engine: CameraEngine, turn: Float, micAllowed: Boolean, askMic:
                 Round(Glyph.Gear, "Settings", Modifier.testTag("settings"), turn = iconTurn, enabled = !recording) { settings = true }
             }
 
+            // Where photos go and whether they got there. Videos aren't uploaded, so it isn't shown for them.
+            if (!video) UploadLine(Modifier.align(Alignment.CenterHorizontally).padding(horizontal = 16.dp).padding(bottom = 4.dp)) { settings = true }
+
             // Viewfinder: 3:4 for photos, 9:16 for videos, exactly the shape that is saved.
             Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
                 val shape = RoundedCornerShape(if (video) 0.dp else 14.dp)

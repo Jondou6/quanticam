@@ -2,13 +2,19 @@ package com.quantisheet.quanticam.upload
 
 import android.content.Context
 import android.content.SharedPreferences
+import android.net.ConnectivityManager
+import android.net.Network
+import android.net.NetworkCapabilities
 import android.net.Uri
 import android.os.Handler
 import android.os.Looper
+import android.text.format.DateFormat
+import android.text.format.DateUtils
 import android.util.Log
 import androidx.browser.customtabs.CustomTabsIntent
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.work.BackoffPolicy
@@ -23,6 +29,7 @@ import com.quantisheet.quanticam.BuildConfig
 import com.quantisheet.quanticam.CameraEngine
 import java.io.File
 import java.io.FileNotFoundException
+import java.util.Date
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 
@@ -58,6 +65,24 @@ object AutoUpload {
     var waiting by mutableIntStateOf(0); private set
     /** Something the person needs to know or fix, in words for the screen. */
     var problem by mutableStateOf<String?>(null); private set
+    /** The last try failed for a passing reason, such as a busy server. */
+    private var stalled by mutableStateOf(false)
+    private var online by mutableStateOf(true)
+    private var onWifi by mutableStateOf(true)
+    private var doneToday by mutableIntStateOf(0)
+    private var lastDone by mutableLongStateOf(0L)
+
+    /** Where photos go, in full, such as "Dropbox / Jobs / 12 Main St". */
+    val where: String? get() = folder?.let { f -> (listOf(cloud.label) + f.shown.split("/").map { it.trim() }.filter { it.isNotEmpty() }).joinToString(" / ") }
+
+    /** How uploads are going, in words for the camera and Settings. */
+    val status: Status get() {
+        val today = DateUtils.isToday(lastDone)
+        return Progress(problem, waiting, stalled, online, wifiOnly, onWifi, if (today) doneToday else 0, if (today) DateFormat.getTimeFormat(app).format(Date(lastDone)) else "", lastDone > 0).status()
+    }
+    /** True when pressing "Try again" can help. */
+    val canRetry get() = !signInNeeded && waiting > 0 && (problem != null || stalled)
+
     /** True when [problem] is that the sign-in no longer works. */
     val signInNeeded get() = account != null && (problem == Dropbox.SIGN_IN || problem == QuantiLink.SIGN_IN)
 
@@ -76,7 +101,21 @@ object AutoUpload {
         folder = sp.getString("folder", null)?.let { Folder(sp.getString("folderName", null) ?: it, it, sp.getString("folderShown", null) ?: it) }
         problem = sp.getString("problem", null)
         waiting = queue.all().size
+        doneToday = sp.getInt("doneToday", 0); lastDone = sp.getLong("lastDone", 0)
         app = ctx
+        watchConnection()
+    }
+
+    /** Follows the connection, only to say why photos are waiting. WorkManager decides by itself when to send. */
+    private fun watchConnection() {
+        val cm = app.getSystemService(ConnectivityManager::class.java) ?: return
+        online = cm.activeNetwork != null
+        try {
+            cm.registerDefaultNetworkCallback(object : ConnectivityManager.NetworkCallback() {
+                override fun onCapabilitiesChanged(n: Network, c: NetworkCapabilities) { online = true; onWifi = c.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED) }
+                override fun onLost(n: Network) { online = false }
+            })
+        } catch (e: RuntimeException) { Log.w(CameraEngine.TAG, "can't follow the connection", e) }
     }
 
     // ---- Settings ----
@@ -148,7 +187,7 @@ object AutoUpload {
     /** Signs out and forgets what was waiting. The photos themselves stay in the gallery. */
     fun signOut() {
         turn(false)
-        account = null; folder = null; waiting = 0
+        account = null; folder = null; waiting = 0; stalled = false; doneToday = 0; lastDone = 0
         sp.edit().clear().apply(); wifiOnly = false; problem = null
         val was = cloud
         work.execute {
@@ -181,14 +220,24 @@ object AutoUpload {
         WorkManager.getInstance(app).enqueueUniqueWork(WORK, if (sending && !restart) ExistingWorkPolicy.APPEND_OR_REPLACE else ExistingWorkPolicy.REPLACE, request)
     }
 
+    /** The person pressed "Try again": start over now instead of when Android next gets to it. */
+    fun retry() { stalled = false; say(null); kick(restart = true) }
+
+    private fun sent() {
+        val now = System.currentTimeMillis()
+        doneToday = if (DateUtils.isToday(lastDone)) doneToday + 1 else 1
+        lastDone = now; waiting = queue.all().size
+        sp.edit().putInt("doneToday", doneToday).putLong("lastDone", now).apply()
+    }
+
     @Volatile private var sending = false
     private val oneAtATime = Any()
 
     internal fun send(keepGoing: () -> Boolean): Pass = synchronized(oneAtATime) {
         if (!on || account == null) return Pass.Done
-        sending = true
+        sending = true; stalled = false
         try {
-            queue.send(service, ::read, { keepGoing().also { waiting = queue.all().size } }, ::say)
+            queue.send(service, ::read, { keepGoing().also { waiting = queue.all().size } }, ::say, ::sent).also { stalled = it == Pass.TryLater && keepGoing() }
         } finally { sending = false; waiting = queue.all().size }
     }
 

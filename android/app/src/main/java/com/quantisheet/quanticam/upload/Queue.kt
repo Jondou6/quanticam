@@ -40,7 +40,7 @@ enum class Pass { Done, TryLater, SignInAgain }
  * Sends everything waiting, oldest first. A photo the service refuses stays in the queue and the rest still go; a lost
  * connection or sign-in stops the pass. [read] returns null for a photo that was deleted from the phone, which is skipped.
  */
-fun Queue.send(service: Service, read: (Waiting) -> ByteArray?, keepGoing: () -> Boolean = { true }, said: (String?) -> Unit = {}): Pass {
+fun Queue.send(service: Service, read: (Waiting) -> ByteArray?, keepGoing: () -> Boolean = { true }, said: (String?) -> Unit = {}, sent: () -> Unit = {}): Pass {
     var refused: String? = null
     for (w in all()) {
         if (!keepGoing()) return Pass.TryLater
@@ -48,7 +48,7 @@ fun Queue.send(service: Service, read: (Waiting) -> ByteArray?, keepGoing: () ->
         if (jpeg == null) { remove(w); continue }
         try {
             service.upload(w.folder, w.name, w.takenAt, jpeg)
-            remove(w)
+            remove(w); sent()
         } catch (e: UploadProblem.Refused) { refused = e.message }
         catch (e: UploadProblem.TryLater) { said(refused); return Pass.TryLater }
         catch (e: UploadProblem.SignInAgain) { said(e.message); return Pass.SignInAgain }

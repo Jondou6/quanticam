@@ -76,6 +76,7 @@ final class QuantiLink: UploadService {
         r.httpMethod = method
         r.setValue("Bearer \(key)", forHTTPHeaderField: "Authorization")
         r.setValue("application/json", forHTTPHeaderField: "Accept")
+        r.setValue("QuantiCam", forHTTPHeaderField: "X-QuantiLink-Source")
         return r
     }
 

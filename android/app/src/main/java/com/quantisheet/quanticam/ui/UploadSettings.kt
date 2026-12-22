@@ -18,11 +18,13 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -60,6 +62,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
@@ -72,6 +75,7 @@ import com.quantisheet.quanticam.upload.AutoUpload
 import com.quantisheet.quanticam.upload.Cloud
 import com.quantisheet.quanticam.upload.Folder
 import com.quantisheet.quanticam.upload.QuantiLink
+import com.quantisheet.quanticam.upload.Status
 import com.quantisheet.quanticam.upload.UploadProblem
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -94,7 +98,7 @@ fun UploadSection(pickFolder: () -> Unit, connect: () -> Unit) {
         } else {
             ToggleRow("Upload every photo", u.on, Modifier.testTag("upload-on"), words = "To ${u.cloud.label}, in the background", icon = Glyph.CloudUp) { u.turn(it) }
             Hairline(48.dp)
-            LinkRow("Folder", u.folder?.shown?.ifEmpty { "Top level" } ?: "Choose a folder", Glyph.Folder, Modifier.testTag("upload-folder"), enabled = u.on, onClick = pickFolder)
+            LinkRow("Folder", u.where ?: "Choose a folder", Glyph.Folder, Modifier.testTag("upload-folder"), enabled = u.on, onClick = pickFolder)
             Hairline(48.dp)
             ToggleRow("Wi-Fi only", u.wifiOnly, words = if (u.wifiOnly) "Photos wait until you're on Wi-Fi" else "Uses mobile data too", icon = Glyph.Wifi, enabled = u.on) { u.wifiOnly(it) }
             Hairline(48.dp)
@@ -105,17 +109,44 @@ fun UploadSection(pickFolder: () -> Unit, connect: () -> Unit) {
         }
     }
     val problem = u.problem
-    val words = problem ?: when {
-        u.account == null -> "Every photo you take also goes to a folder you pick, in the background."
-        u.waiting == 1 -> "1 photo waiting to upload"
-        u.waiting > 1 -> "${u.waiting} photos waiting to upload"
-        u.on -> "Everything is uploaded"
+    val words = when {
+        u.account == null -> problem ?: "Every photo you take also goes to a folder you pick, in the background."
+        u.on || problem != null -> u.status.words
         else -> null
     }
-    if (words != null) Text(
-        words, style = Type.footnote, color = if (problem != null) P.amber else P.soft,
-        modifier = Modifier.testTag("upload-status").then(if (u.signInNeeded) Modifier.clickable(role = Role.Button) { if (u.cloud == Cloud.QuantiLink) connect() else u.signIn(ctx) } else Modifier).padding(start = 6.dp, end = 6.dp, top = 8.dp),
-    )
+    if (words != null) Row(Modifier.fillMaxWidth().padding(start = 6.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(words, style = Type.footnote, color = if (problem != null) P.amber else P.soft, modifier = Modifier.weight(1f).testTag("upload-status"))
+        if (u.signInNeeded) TextAction(if (u.cloud == Cloud.QuantiLink) "Connect" else "Sign in") { if (u.cloud == Cloud.QuantiLink) connect() else u.signIn(ctx) }
+        else if (u.on && u.canRetry) TextAction("Try again", Modifier.testTag("upload-retry")) { u.retry() }
+    }
+}
+
+@Composable
+private fun TextAction(words: String, modifier: Modifier = Modifier, onClick: () -> Unit) =
+    Text(words, style = Type.footnote.copy(fontWeight = FontWeight.SemiBold), color = P.ink, maxLines = 1, modifier = modifier.clip(RoundedCornerShape(8.dp)).clickable(role = Role.Button, onClick = onClick).padding(horizontal = 10.dp, vertical = 8.dp))
+
+/** One line on the camera: how uploads are going, and where the photos go. Pressing it opens Settings. */
+@Composable
+fun UploadLine(modifier: Modifier = Modifier, settings: () -> Unit) {
+    val u = AutoUpload
+    if (!u.on || u.account == null) return
+    val s = u.status
+    val trouble = s.kind == Status.Kind.Trouble
+    Row(
+        modifier.testTag("upload-line").widthIn(max = 460.dp).fillMaxWidth().heightIn(min = 34.dp).clip(RoundedCornerShape(10.dp)).clickable(role = Role.Button, onClickLabel = "Open settings", onClick = settings).padding(horizontal = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(if (s.kind == Status.Kind.Done) Glyph.Check else Glyph.CloudUp, null, Modifier.size(15.dp), tint = if (trouble) P.amber else P.ink)
+        Text(
+            s.words, style = Type.footnote.copy(fontWeight = FontWeight.SemiBold), color = if (trouble) P.amber else P.ink, maxLines = if (trouble) 2 else 1, overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.testTag("upload-line-status").then(if (trouble) Modifier.weight(1f) else Modifier).padding(start = 7.dp, end = 12.dp),
+        )
+        when {
+            u.signInNeeded -> TextAction("Fix", onClick = settings)
+            u.canRetry -> { if (!trouble) Spacer(Modifier.weight(1f)); TextAction("Try again", Modifier.testTag("upload-line-retry")) { u.retry() } }
+            !trouble -> Text(u.where.orEmpty(), style = Type.footnote, color = P.soft, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.End, modifier = Modifier.weight(1f).testTag("upload-line-where"))
+        }
+    }
 }
 
 /** A row that leads somewhere, with a chevron. */

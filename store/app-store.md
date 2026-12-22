@@ -93,4 +93,4 @@ STRAIGHT TO YOUR FOLDER
 
 **App Review notes, add:** Auto-upload is optional and off. To test it, go to Settings, Auto-upload and sign in with any Dropbox account, or connect QuantiLink with the test key in these notes. (Make a QuantiLink test account and key for the reviewer, and remove it after the review.)
 
-**Google Play Data safety:** answer it again too, since the Android app now has internet access and photos sent to QuantiLink reach us.
+**Google Play:** see `google-play.md`.

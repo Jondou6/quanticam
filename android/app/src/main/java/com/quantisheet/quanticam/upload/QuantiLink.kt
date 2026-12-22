@@ -46,7 +46,7 @@ class QuantiLink(private val server: String, private val key: String) : Service 
     private fun place(path: String) = "space=" + enc(path.substringBefore('/')) + path.substringAfter('/', "").let { if (it.isEmpty()) "" else "&parent=" + enc(it) }
 
     private fun call(method: String, path: String, body: ByteArray? = null, type: String? = null): JSONObject {
-        val r = http(name, method, server + path, buildMap { put("Authorization", "Bearer $key"); put("Accept", "application/json"); if (type != null) put("Content-Type", type) }, body)
+        val r = http(name, method, server + path, buildMap { put("Authorization", "Bearer $key"); put("Accept", "application/json"); put("X-QuantiLink-Source", "QuantiCam"); if (type != null) put("Content-Type", type) }, body)
         if (r.code == 200) return r.json()
         // QuantiLink writes its errors to be shown to people as they are.
         val said = r.field("error").take(160)

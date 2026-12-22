@@ -13,7 +13,7 @@ struct UploadSection: View {
                 if let who = u.account {
                     ToggleRow(title: "Upload every photo", on: Binding(get: { u.on }, set: { u.turn($0) }), words: "To \(u.cloud.label), in the background", symbol: "icloud.and.arrow.up").accessibilityIdentifier("upload-on")
                     Hairline(inset: 50)
-                    LinkRow(title: "Folder", words: folderWords, symbol: "folder") { picking = true }
+                    LinkRow(title: "Folder", words: u.place ?? "Choose a folder", symbol: "folder") { picking = true }
                         .disabled(!u.on).opacity(u.on ? 1 : 0.4).accessibilityIdentifier("upload-folder")
                     Hairline(inset: 50)
                     ToggleRow(title: "Wi-Fi only", on: Binding(get: { u.wifiOnly }, set: { u.setWifiOnly($0) }), words: u.wifiOnly ? "Photos wait until you're on Wi-Fi" : "Uses mobile data too", symbol: "wifi", enabled: u.on)
@@ -40,19 +40,57 @@ struct UploadSection: View {
         .sheet(isPresented: $connecting) { QuantiLinkConnect().presentationDetents([.large]).presentationCornerRadius(26) }
     }
 
-    private var folderWords: String {
-        guard let f = u.folder else { return "Choose a folder" }
-        return f.path.isEmpty ? "All of Dropbox" : f.shown
-    }
-
     @ViewBuilder private var status: some View {
-        let words = u.problem ?? (u.account == nil ? "Every photo you take also goes to a folder you pick, in the background." : u.waiting == 1 ? "1 photo waiting to upload" : u.waiting > 1 ? "\(u.waiting) photos waiting to upload" : u.on ? "Everything is uploaded" : nil)
+        let words = u.account == nil ? u.problem ?? "Every photo you take also goes to a folder you pick, in the background." : u.on || u.problem != nil ? u.status.words : nil
         if let words {
-            Text(words).font(.system(size: 13)).foregroundStyle(u.problem == nil ? P.soft : P.amber)
-                .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 6).padding(.top, 8)
-                .contentShape(Rectangle())
-                .onTapGesture { if u.signInNeeded { if u.cloud == .quantiLink { connecting = true } else { u.startSignIn() } } }
-                .accessibilityIdentifier("upload-status")
+            HStack(spacing: 4) {
+                Text(words).font(.system(size: 13)).foregroundStyle(u.problem == nil ? P.soft : P.amber)
+                    .frame(maxWidth: .infinity, alignment: .leading).accessibilityIdentifier("upload-status")
+                if u.signInNeeded {
+                    TextAction(words: u.cloud == .quantiLink ? "Connect" : "Sign in") { if u.cloud == .quantiLink { connecting = true } else { u.startSignIn() } }
+                } else if u.on && u.canRetry {
+                    TextAction(words: "Try again") { u.retry() }
+                }
+            }
+            .padding(.leading, 6).padding(.top, 8)
+        }
+    }
+}
+
+private struct TextAction: View {
+    let words: String
+    let action: () -> Void
+    var body: some View {
+        Button(words, action: action).font(.system(size: 13, weight: .semibold)).foregroundStyle(P.ink).buttonStyle(.plain)
+            .padding(.horizontal, 10).padding(.vertical, 8).contentShape(Rectangle()).fixedSize()
+    }
+}
+
+/// One line on the camera: how uploads are going, and where the photos go. Pressing it opens Settings.
+struct UploadLine: View {
+    let settings: () -> Void
+    @ObservedObject private var u = AutoUpload.shared
+
+    var body: some View {
+        if u.on && u.account != nil {
+            let s = u.status, trouble = s.kind == .trouble
+            HStack(spacing: 7) {
+                Button(action: settings) {
+                    HStack(spacing: 7) {
+                        Image(systemName: s.kind == .done ? "checkmark" : "icloud.and.arrow.up").font(.system(size: 12, weight: .semibold)).foregroundStyle(trouble ? P.amber : P.ink)
+                        Text(s.words).font(.system(size: 13, weight: .semibold)).foregroundStyle(trouble ? P.amber : P.ink)
+                            .lineLimit(trouble ? 2 : 1).multilineTextAlignment(.leading).layoutPriority(1).accessibilityIdentifier("upload-line-status")
+                        Spacer(minLength: 8)
+                        if !trouble && !u.canRetry {
+                            Text(u.place ?? "").font(.system(size: 13)).foregroundStyle(P.soft).lineLimit(1).truncationMode(.middle).accessibilityIdentifier("upload-line-where")
+                        }
+                    }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain).accessibilityIdentifier("upload-line")
+                if u.signInNeeded { TextAction(words: "Fix", action: settings) } else if u.canRetry { TextAction(words: "Try again") { u.retry() } }
+            }
+            .padding(.horizontal, 6).frame(minHeight: 34).frame(maxWidth: 460).padding(.horizontal, 16).padding(.bottom, 4)
         }
     }
 }

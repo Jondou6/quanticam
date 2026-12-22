@@ -107,12 +107,17 @@ final class Tour: XCTestCase {
         XCTAssertTrue(app.buttons["shutter"].waitForExistence(timeout: 40))
         if app.buttons["mode-photo"].exists { app.buttons["mode-photo"].tap() }
         app.buttons["shutter"].tap()
-        sleep(3)
+        // The camera itself says where photos go and that this one got there.
+        let line = app.buttons["upload-line"]
+        XCTAssertTrue(line.waitForExistence(timeout: 10))
+        let sent = expectation(for: NSPredicate(format: "label CONTAINS 'Uploaded ' AND label CONTAINS 'Dropbox / QuantiCam'"), evaluatedWith: line)
+        wait(for: [sent], timeout: 20)
+        keep(app, "7b-upload-camera")
 
         openSettings(app)
         let folder = app.buttons["upload-folder"], status = app.staticTexts["upload-status"]
         for _ in 0..<6 where !(status.exists && status.isHittable && folder.isHittable) { app.swipeUp(); sleep(1) }
-        XCTAssertEqual(status.label, "Everything is uploaded")
+        XCTAssertTrue(status.label.hasPrefix("Uploaded "), status.label)
         keep(app, "8-upload-settings")
 
         folder.tap()
@@ -127,7 +132,7 @@ final class Tour: XCTestCase {
         XCTAssertTrue(app.buttons["Upload to 12 Main St"].waitForExistence(timeout: 10) || app.staticTexts["Upload to 12 Main St"].exists)
         sleep(1); keep(app, "10-upload-new-folder")
         app.buttons["folder-use"].tap()
-        XCTAssertTrue(app.staticTexts["/Jobs/12 Main St"].waitForExistence(timeout: 10) || folder.label.contains("/Jobs/12 Main St"))
+        XCTAssertTrue(app.staticTexts["Dropbox / Jobs / 12 Main St"].waitForExistence(timeout: 10) || folder.label.contains("Dropbox / Jobs / 12 Main St"))
     }
 
     /// Connecting QuantiLink instead, with a pretend QuantiLink inside the app.
@@ -168,6 +173,6 @@ final class Tour: XCTestCase {
         app.buttons["folder-12 Main St"].tap()
         XCTAssertTrue(app.staticTexts["No folders in here"].waitForExistence(timeout: 10))
         app.buttons["folder-use"].tap()
-        XCTAssertTrue(app.staticTexts["Jobs / 12 Main St"].waitForExistence(timeout: 10) || folder.label.contains("Jobs / 12 Main St"))
+        XCTAssertTrue(app.staticTexts["QuantiLink / Jobs / 12 Main St"].waitForExistence(timeout: 10) || folder.label.contains("QuantiLink / Jobs / 12 Main St"))
     }
 }
