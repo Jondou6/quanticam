@@ -171,7 +171,8 @@ final class Tour: XCTestCase {
         let photos = app.images.matching(NSPredicate(format: "label BEGINSWITH 'Photo'"))
         XCTAssertTrue(photos.element(boundBy: 1).waitForExistence(timeout: 30))
         sleep(2)
-        photos.element(boundBy: 0).tap(); photos.element(boundBy: 1).tap()
+        // The picker belongs to iOS, not QuantiCam, so its photos count as out of reach and are tapped by where they are.
+        for i in 0..<2 { photos.element(boundBy: i).coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap() }
         sleep(1); keep(app, "19-picker")
         app.buttons["Add"].firstMatch.tap()
         let status = app.staticTexts["upload-status"]
