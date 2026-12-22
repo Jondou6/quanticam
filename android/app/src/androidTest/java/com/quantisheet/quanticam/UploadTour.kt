@@ -5,6 +5,7 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.os.Build
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -86,9 +87,13 @@ class UploadTour {
     }
     private fun waitFor(tag: String) = compose.waitUntil(15_000) { compose.onAllNodesWithTag(tag).fetchSemanticsNodes().isNotEmpty() }
 
+    /** Reads the words on the app's own thread: Compose crashes if two threads look at the screen's contents at once. */
     private fun says(start: String) = compose.waitUntil(15_000) {
-        compose.onAllNodesWithTag("upload-line-status", useUnmergedTree = true).fetchSemanticsNodes().any { n -> n.config[SemanticsProperties.Text].first().text.startsWith(start) }
+        val found = compose.onAllNodesWithTag("upload-line-status", useUnmergedTree = true).fetchSemanticsNodes()
+        compose.runOnUiThread { found.any { n -> n.config.getOrNull(SemanticsProperties.Text)?.first()?.text?.startsWith(start) == true } }
     }
+    /** Opens Settings and lets it finish sliding in before anything looks at what is on it. */
+    private fun openSettings() { compose.onNodeWithTag("settings").performClick(); compose.waitForIdle(); Thread.sleep(800) }
     private fun seesText(t: String) = compose.waitUntil(15_000) { runCatching { compose.onNodeWithText(t).assertExists() }.isSuccess }
     private fun keyboardUp(): Boolean {
         var up = true
@@ -96,7 +101,14 @@ class UploadTour {
         return up
     }
     /** Opens the keyboard on a field, as a person has to before typing. Without this, a check that it went away can pass before it was ever up. */
-    private fun openKeyboard(tag: String) { compose.onNodeWithTag(tag).performClick(); compose.waitUntil(15_000) { keyboardUp() } }
+    private fun openKeyboard(tag: String) {
+        // Android 14 on a slow emulator sometimes refuses the first request to show it, so tap again as a person would.
+        for (tap in 1..4) {
+            compose.onNodeWithTag(tag).performClick()
+            if (runCatching { compose.waitUntil(5_000) { keyboardUp() } }.isSuccess) { android.util.Log.i("QuantiCamTest", "keyboard up for $tag after $tap tap(s)"); return }
+        }
+        throw AssertionError("the keyboard never opened for $tag")
+    }
     /** The keyboard must go away and stay away, not come back for another field. */
     private fun keyboardGone() {
         compose.waitUntil(10_000) { !keyboardUp() }
@@ -122,7 +134,7 @@ class UploadTour {
         says("Uploaded "); screen("1-uploaded")
 
         // Pick another folder, making a new one inside it.
-        compose.onNodeWithTag("settings").performClick()
+        openSettings()
         compose.onNodeWithTag("upload-status").performScrollTo(); screen("2-settings")
         compose.onNodeWithTag("upload-folder").performClick()
         compose.waitUntil(15_000) { compose.onAllNodesWithTag("folder-picker").fetchSemanticsNodes().isNotEmpty() && runCatching { compose.onNodeWithText("Jobs").assertExists() }.isSuccess }
@@ -176,7 +188,7 @@ class UploadTour {
         says("Uploaded "); screen("13-last-sent")
 
         // The two before it, picked from a grid of QuantiCam's own photos. With no connection to Dropbox they wait.
-        compose.onNodeWithTag("settings").performClick()
+        openSettings()
         compose.onNodeWithTag("upload-photos").performScrollTo(); screen("14-settings-by-hand")
         compose.onNodeWithTag("upload-photos").performClick(); waitFor("photo-2")
         compose.onNodeWithTag("photos-send").assertIsNotEnabled()
@@ -201,7 +213,7 @@ class UploadTour {
         compose.waitUntil(20_000) { compose.activity.engine != null }
         ins.runOnMainSync { AutoUpload.standIn = quantiLink.hosts.api }
         Thread.sleep(6000)
-        compose.onNodeWithTag("settings").performClick()
+        openSettings()
         compose.onNodeWithTag("upload-status").performScrollTo(); screen("6-signed-out")
         compose.onNodeWithTag("upload-quantilink").performClick(); waitFor("quantilink-key")
         screen("7-connect")

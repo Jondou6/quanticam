@@ -79,6 +79,7 @@ jobs:
             ./gradlew --no-daemon connectedDebugAndroidTest -Pandroid.injected.androidTest.leaveApksInstalledAfterRun=true || touch ../failed
             mkdir -p ../shots; adb pull /sdcard/Android/data/com.quantisheet.quanticam/files/shots ../shots || true; adb pull /sdcard/Android/data/com.quantisheet.quanticam/files/shots-upload ../shots/upload || true; adb logcat -d > ../shots/logcat.txt || true
             grep -E "QuantiCam|AndroidRuntime|CameraX|OverlayEffect" ../shots/logcat.txt | tail -80 || true
+            grep -E "QuantiCamTest|ImeTracker: com.quantisheet" ../shots/logcat.txt | cut -c1-200 | tail -60 || true
             if [ -f ../failed ]; then exit 1; fi
       - name: Keep the pictures on the shots-${{ matrix.name }} branch
         if: always() && github.event_name != 'pull_request'
