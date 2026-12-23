@@ -1,0 +1,275 @@
+[
+  {
+    "attachments" : [
+      {
+        "configurationName" : "Test Scheme Action",
+        "deviceId" : "8840226A-4221-483F-B96E-15FE0783427E",
+        "deviceName" : "iPhone 17 Pro Max",
+        "exportedFileName" : "E4B16004-1110-453A-93E5-B55ED9A483EC.png",
+        "isAssociatedWithFailure" : false,
+        "suggestedHumanReadableName" : "15-quantilink-places_0_4C105804-964D-4075-85ED-9B6A5714CE87.png",
+        "timestamp" : 1797987086.551
+      },
+      {
+        "configurationName" : "Test Scheme Action",
+        "deviceId" : "8840226A-4221-483F-B96E-15FE0783427E",
+        "deviceName" : "iPhone 17 Pro Max",
+        "exportedFileName" : "82272255-55FF-469C-BCDC-533DC350E99D.png",
+        "isAssociatedWithFailure" : false,
+        "suggestedHumanReadableName" : "14-quantilink-connected_0_D4FBC9EC-BA30-4CB4-852C-65E2C972FFFA.png",
+        "timestamp" : 1797987082.423
+      },
+      {
+        "configurationName" : "Test Scheme Action",
+        "deviceId" : "8840226A-4221-483F-B96E-15FE0783427E",
+        "deviceName" : "iPhone 17 Pro Max",
+        "exportedFileName" : "A3ED89E2-5F5D-42D7-80AA-72706ECD5969.png",
+        "isAssociatedWithFailure" : false,
+        "suggestedHumanReadableName" : "13-quantilink-wrong-key_0_0BE88FFB-6EB7-4E66-8EE9-A11BF04C8FD6.png",
+        "timestamp" : 1797987075.386
+      },
+      {
+        "configurationName" : "Test Scheme Action",
+        "deviceId" : "8840226A-4221-483F-B96E-15FE0783427E",
+        "deviceName" : "iPhone 17 Pro Max",
+        "exportedFileName" : "67FE1C3A-89BB-444A-BEBE-6A35942ECF3E.png",
+        "isAssociatedWithFailure" : false,
+        "suggestedHumanReadableName" : "12-quantilink_0_9E6C8832-1E92-4E99-BE61-CF2B34F446D0.png",
+        "timestamp" : 1797987053.177
+      },
+      {
+        "configurationName" : "Test Scheme Action",
+        "deviceId" : "8840226A-4221-483F-B96E-15FE0783427E",
+        "deviceName" : "iPhone 17 Pro Max",
+        "exportedFileName" : "1125DEDC-9926-4BC0-9D02-35BD6E2BF2C1.png",
+        "isAssociatedWithFailure" : false,
+        "suggestedHumanReadableName" : "11-upload-signed-out_0_D4C6715D-1EE5-4FFE-B5B9-7B31E3F9DF19.png",
+        "timestamp" : 1797987048.681
+      }
+    ],
+    "testIdentifier" : "Tour/testQuantiLink()",
+    "testIdentifierURL" : "test://com.apple.xcode/QuantiCam/QuantiCamUITests/Tour/testQuantiLink"
+  },
+  {
+    "attachments" : [
+      {
+        "configurationName" : "Test Scheme Action",
+        "deviceId" : "8840226A-4221-483F-B96E-15FE0783427E",
+        "deviceName" : "iPhone 17 Pro Max",
+        "exportedFileName" : "D192D4F6-44FA-4AA8-9324-BF03C78316A2.png",
+        "isAssociatedWithFailure" : false,
+        "suggestedHumanReadableName" : "store-5-plate_0_B781F232-8C85-496C-B829-F7A2C52277C5.png",
+        "timestamp" : 1797987159.668
+      },
+      {
+        "configurationName" : "Test Scheme Action",
+        "deviceId" : "8840226A-4221-483F-B96E-15FE0783427E",
+        "deviceName" : "iPhone 17 Pro Max",
+        "exportedFileName" : "201AEC58-3605-4338-B123-3161F9C39072.png",
+        "isAssociatedWithFailure" : false,
+        "suggestedHumanReadableName" : "store-2-video_0_82E5B24C-62B5-4B63-94BF-304AB8EA1CC3.png",
+        "timestamp" : 1797987141.085
+      },
+      {
+        "configurationName" : "Test Scheme Action",
+        "deviceId" : "8840226A-4221-483F-B96E-15FE0783427E",
+        "deviceName" : "iPhone 17 Pro Max",
+        "exportedFileName" : "0AAE7C8E-9168-4F0E-BDA6-FF84D19D4A00.png",
+        "isAssociatedWithFailure" : false,
+        "suggestedHumanReadableName" : "store-1-photo_0_F09863F6-1530-4915-A18F-BB7BEB03D63B.png",
+        "timestamp" : 1797987137.753
+      },
+      {
+        "configurationName" : "Test Scheme Action",
+        "deviceId" : "8840226A-4221-483F-B96E-15FE0783427E",
+        "deviceName" : "iPhone 17 Pro Max",
+        "exportedFileName" : "FE502A6C-7FBF-4B67-B2EE-048F9258D5C1.png",
+        "isAssociatedWithFailure" : false,
+        "suggestedHumanReadableName" : "store-4-looks_0_70B0E035-E26B-41F3-86F4-B8C9A47EA794.png",
+        "timestamp" : 1797987127.517
+      },
+      {
+        "configurationName" : "Test Scheme Action",
+        "deviceId" : "8840226A-4221-483F-B96E-15FE0783427E",
+        "deviceName" : "iPhone 17 Pro Max",
+        "exportedFileName" : "2B5B68AD-F0FA-44C8-8EE9-38A57635462D.png",
+        "isAssociatedWithFailure" : false,
+        "suggestedHumanReadableName" : "store-3-settings_0_F4C9F89F-CF5A-48DD-A52C-800E99853B1B.png",
+        "timestamp" : 1797987120.577
+      }
+    ],
+    "testIdentifier" : "Tour/testStoreShots()",
+    "testIdentifierURL" : "test://com.apple.xcode/QuantiCam/QuantiCamUITests/Tour/testStoreShots"
+  },
+  {
+    "attachments" : [
+      {
+        "configurationName" : "Test Scheme Action",
+        "deviceId" : "8840226A-4221-483F-B96E-15FE0783427E",
+        "deviceName" : "iPhone 17 Pro Max",
+        "exportedFileName" : "8CFD5E69-B700-4A9F-A727-4ABF34E5D9F0.png",
+        "isAssociatedWithFailure" : false,
+        "suggestedHumanReadableName" : "7-stamp-off_0_7984DAA3-4A9B-43C1-B279-E89984BE52C6.png",
+        "timestamp" : 1797987231.148
+      },
+      {
+        "configurationName" : "Test Scheme Action",
+        "deviceId" : "8840226A-4221-483F-B96E-15FE0783427E",
+        "deviceName" : "iPhone 17 Pro Max",
+        "exportedFileName" : "CE3A06E4-464E-41A3-A41A-A48683F7E854.png",
+        "isAssociatedWithFailure" : false,
+        "suggestedHumanReadableName" : "6-video_0_AEC4ABEF-E3C4-4C78-B544-917C39A2E25B.png",
+        "timestamp" : 1797987229.425
+      },
+      {
+        "configurationName" : "Test Scheme Action",
+        "deviceId" : "8840226A-4221-483F-B96E-15FE0783427E",
+        "deviceName" : "iPhone 17 Pro Max",
+        "exportedFileName" : "50CD4D7B-9C9F-4807-9167-000A60E3374E.png",
+        "isAssociatedWithFailure" : false,
+        "suggestedHumanReadableName" : "5-settings-end_0_08592967-8618-4FE9-AB6B-31A3CFD55702.png",
+        "timestamp" : 1797987217.15
+      },
+      {
+        "configurationName" : "Test Scheme Action",
+        "deviceId" : "8840226A-4221-483F-B96E-15FE0783427E",
+        "deviceName" : "iPhone 17 Pro Max",
+        "exportedFileName" : "61205DD8-0081-4F72-8119-F4D34791562E.png",
+        "isAssociatedWithFailure" : false,
+        "suggestedHumanReadableName" : "4-settings-more_0_B2AED412-A815-44FD-AC38-28DFE192669F.png",
+        "timestamp" : 1797987214.198
+      },
+      {
+        "configurationName" : "Test Scheme Action",
+        "deviceId" : "8840226A-4221-483F-B96E-15FE0783427E",
+        "deviceName" : "iPhone 17 Pro Max",
+        "exportedFileName" : "DCF2441B-8728-4FB5-90C7-2C10702E5417.png",
+        "isAssociatedWithFailure" : false,
+        "suggestedHumanReadableName" : "3b-settings-location_0_62E8156A-D6F5-4414-8EED-F1040E9A90A0.png",
+        "timestamp" : 1797987210.045
+      },
+      {
+        "configurationName" : "Test Scheme Action",
+        "deviceId" : "8840226A-4221-483F-B96E-15FE0783427E",
+        "deviceName" : "iPhone 17 Pro Max",
+        "exportedFileName" : "2D465EBF-0730-4DE6-98E6-5AF5C058096C.png",
+        "isAssociatedWithFailure" : false,
+        "suggestedHumanReadableName" : "3-settings_0_9B210254-CC38-477E-8238-FFF34530590C.png",
+        "timestamp" : 1797987207.51
+      },
+      {
+        "configurationName" : "Test Scheme Action",
+        "deviceId" : "8840226A-4221-483F-B96E-15FE0783427E",
+        "deviceName" : "iPhone 17 Pro Max",
+        "exportedFileName" : "4E64ECAD-CBD2-48D2-8043-318FBB629D18.png",
+        "isAssociatedWithFailure" : false,
+        "suggestedHumanReadableName" : "2-after-photo_0_CF56BD71-75AA-49B7-BA2D-AD98A9F925B6.png",
+        "timestamp" : 1797987202.762
+      },
+      {
+        "configurationName" : "Test Scheme Action",
+        "deviceId" : "8840226A-4221-483F-B96E-15FE0783427E",
+        "deviceName" : "iPhone 17 Pro Max",
+        "exportedFileName" : "EF61E575-38EB-46AE-9554-F347F591C2EE.png",
+        "isAssociatedWithFailure" : false,
+        "suggestedHumanReadableName" : "1-photo_0_FC180775-13CF-4CED-9D26-50B6610CCD5C.png",
+        "timestamp" : 1797987198.667
+      }
+    ],
+    "testIdentifier" : "Tour/testTour()",
+    "testIdentifierURL" : "test://com.apple.xcode/QuantiCam/QuantiCamUITests/Tour/testTour"
+  },
+  {
+    "attachments" : [
+      {
+        "configurationName" : "Test Scheme Action",
+        "deviceId" : "8840226A-4221-483F-B96E-15FE0783427E",
+        "deviceName" : "iPhone 17 Pro Max",
+        "exportedFileName" : "A489EEF1-B13A-4954-B702-09EB99C8DD25.png",
+        "isAssociatedWithFailure" : false,
+        "suggestedHumanReadableName" : "10-upload-new-folder_0_8A15FCF8-7563-48A9-8C39-0EEF30EABB33.png",
+        "timestamp" : 1797987279.677
+      },
+      {
+        "configurationName" : "Test Scheme Action",
+        "deviceId" : "8840226A-4221-483F-B96E-15FE0783427E",
+        "deviceName" : "iPhone 17 Pro Max",
+        "exportedFileName" : "B3358A49-BCCC-4D52-A65B-555C802609A1.png",
+        "isAssociatedWithFailure" : false,
+        "suggestedHumanReadableName" : "9-upload-folders_0_BDE5D502-D5BF-4180-84DD-66C7D6BAB32E.png",
+        "timestamp" : 1797987268.444
+      },
+      {
+        "configurationName" : "Test Scheme Action",
+        "deviceId" : "8840226A-4221-483F-B96E-15FE0783427E",
+        "deviceName" : "iPhone 17 Pro Max",
+        "exportedFileName" : "F7FAD258-58F9-479D-A045-4D46AF59B433.png",
+        "isAssociatedWithFailure" : false,
+        "suggestedHumanReadableName" : "8-upload-settings_0_3FD8AA09-6E88-4DDD-98B0-8FCE51038A8B.png",
+        "timestamp" : 1797987265.346
+      },
+      {
+        "configurationName" : "Test Scheme Action",
+        "deviceId" : "8840226A-4221-483F-B96E-15FE0783427E",
+        "deviceName" : "iPhone 17 Pro Max",
+        "exportedFileName" : "DDACF332-7DC2-444F-A351-E44B404041C3.png",
+        "isAssociatedWithFailure" : false,
+        "suggestedHumanReadableName" : "7b-upload-camera_0_3D96F8ED-6617-4543-BB13-EE1DEBFC0ACB.png",
+        "timestamp" : 1797987250.919
+      }
+    ],
+    "testIdentifier" : "Tour/testUpload()",
+    "testIdentifierURL" : "test://com.apple.xcode/QuantiCam/QuantiCamUITests/Tour/testUpload"
+  },
+  {
+    "attachments" : [
+      {
+        "configurationName" : "Test Scheme Action",
+        "deviceId" : "8840226A-4221-483F-B96E-15FE0783427E",
+        "deviceName" : "iPhone 17 Pro Max",
+        "exportedFileName" : "2A0238D6-1A7C-4855-828A-E691542C001E.png",
+        "isAssociatedWithFailure" : false,
+        "suggestedHumanReadableName" : "20-picked-sent_0_BEA1437F-208B-45EA-B1D7-D8927B79FFB0.png",
+        "timestamp" : 1797987411.299
+      },
+      {
+        "configurationName" : "Test Scheme Action",
+        "deviceId" : "8840226A-4221-483F-B96E-15FE0783427E",
+        "deviceName" : "iPhone 17 Pro Max",
+        "exportedFileName" : "AD0E77CC-DEE9-475C-B61F-C9EB742C902A.png",
+        "isAssociatedWithFailure" : false,
+        "suggestedHumanReadableName" : "19-picker_0_EE8A1882-CF6F-4ED8-9A60-0809CE740138.png",
+        "timestamp" : 1797987387.161
+      },
+      {
+        "configurationName" : "Test Scheme Action",
+        "deviceId" : "8840226A-4221-483F-B96E-15FE0783427E",
+        "deviceName" : "iPhone 17 Pro Max",
+        "exportedFileName" : "DB01F8AC-AD05-4A4D-93B4-74E479EE21F2.png",
+        "isAssociatedWithFailure" : false,
+        "suggestedHumanReadableName" : "18-last-sent_0_9A2D759F-D371-4F0F-A600-53F7468C2A79.png",
+        "timestamp" : 1797987323.648
+      },
+      {
+        "configurationName" : "Test Scheme Action",
+        "deviceId" : "8840226A-4221-483F-B96E-15FE0783427E",
+        "deviceName" : "iPhone 17 Pro Max",
+        "exportedFileName" : "6ED52060-CF8B-4553-A16C-2A9106235C63.png",
+        "isAssociatedWithFailure" : false,
+        "suggestedHumanReadableName" : "17-offer_0_ED4D0262-5190-4940-85FF-63FFC479690C.png",
+        "timestamp" : 1797987321.834
+      },
+      {
+        "configurationName" : "Test Scheme Action",
+        "deviceId" : "8840226A-4221-483F-B96E-15FE0783427E",
+        "deviceName" : "iPhone 17 Pro Max",
+        "exportedFileName" : "84D669CB-74EB-4C99-A9C7-6C06C8065C88.png",
+        "isAssociatedWithFailure" : false,
+        "suggestedHumanReadableName" : "16-by-hand-settings_0_AE565AAC-16F1-4AE2-9C9D-FE0C35F067D8.png",
+        "timestamp" : 1797987311.397
+      }
+    ],
+    "testIdentifier" : "Tour/testUploadByHand()",
+    "testIdentifierURL" : "test://com.apple.xcode/QuantiCam/QuantiCamUITests/Tour/testUploadByHand"
+  }
+]
