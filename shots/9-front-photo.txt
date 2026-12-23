@@ -1,0 +1,2 @@
+size 1440x1920
+amber pixels in the stamp corner 5748, top left 0
