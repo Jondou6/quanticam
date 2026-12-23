@@ -1,0 +1,2 @@
+Place(lat=37.421998333333335, lon=-122.08400000000002, address=1600 Amphitheatre Parkway, Mountain View, California)
+[QuantiCam test, 1600 Amphitheatre Parkway, Mountain View, California, 37.42200° N, 122.08400° W, Dec 23, 2026   2:59:23 AM]

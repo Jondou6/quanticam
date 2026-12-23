@@ -1,0 +1,6 @@
+duration 11098 ms
+size 720x1280
+rotation 0
+tracks [video/avc, audio/3gpp]
+bytes 3410220
+amber pixels 2976
