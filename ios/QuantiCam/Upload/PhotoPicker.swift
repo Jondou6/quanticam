@@ -37,14 +37,16 @@ struct PickedPhoto {
     init(_ data: Data, suggested: String?, ext: String, fallback: Date) {
         self.data = data
         let props = CGImageSourceCreateWithData(data as CFData, nil).flatMap { CGImageSourceCopyPropertiesAtIndex($0, 0, nil) } as? [CFString: Any]
-        let exif = props?[kCGImagePropertyExifDictionary] as? [CFString: Any], tiff = props?[kCGImagePropertyTIFFDictionary] as? [CFString: Any]
+        let exif = props?[kCGImagePropertyExifDictionary] as? [CFString: Any]
         let f = DateFormatter(); f.locale = Locale(identifier: "en_US_POSIX"); f.dateFormat = "yyyy:MM:dd HH:mm:ss"
         let taken = (exif?[kCGImagePropertyExifDateTimeOriginal] as? String).flatMap(f.date)
         takenAt = taken ?? fallback
         let e = ext.isEmpty || ext.lowercased() == "jpeg" ? "jpg" : ext
+        // Looked for in the file's header itself, because iOS can leave the Software tag out of the details it reports.
+        let ours = data.prefix(1 << 16).range(of: Data("QuantiCam".utf8)) != nil
         let own = suggested.map { $0.replacingOccurrences(of: "/", with: "-") }
         if let own, own.hasPrefix("QuantiCam ") { name = "\(own).\(e)" }
-        else if taken != nil, tiff?[kCGImagePropertyTIFFSoftware] as? String == "QuantiCam" { name = AutoUpload.name(takenAt) }
+        else if taken != nil, ours { name = AutoUpload.name(takenAt) }
         else { name = "\(own ?? "Photo \(CameraModel.name.string(from: takenAt))").\(e)" }
     }
 

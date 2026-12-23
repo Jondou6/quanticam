@@ -174,8 +174,7 @@ final class UploadTests: XCTestCase {
             return out as Data
         }
         let ours = PickedPhoto(try jpeg("QuantiCam"), suggested: "IMG_0042", ext: "jpeg", fallback: at)
-        let kept = CGImageSourceCreateWithData(ours.data as CFData, nil).flatMap { CGImageSourceCopyPropertiesAtIndex($0, 0, nil) }
-        XCTAssertEqual(ours.name, "QuantiCam 2026-12-20 16-51-07.jpg", "\(kept.map { "\($0)".split(separator: "\n").joined(separator: " ") } ?? "none"); in the file: \(ours.data.range(of: Data("QuantiCam".utf8)) != nil)")
+        XCTAssertEqual(ours.name, "QuantiCam 2026-12-20 16-51-07.jpg")
         XCTAssertEqual(CameraModel.name.string(from: ours.takenAt), "2026-12-20 16-51-07")
         XCTAssertEqual(PickedPhoto(try jpeg("Other"), suggested: "IMG_0042", ext: "heic", fallback: at).name, "IMG_0042.heic")
         let plain = PickedPhoto(Data([1]), suggested: nil, ext: "", fallback: at)
