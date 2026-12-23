@@ -215,7 +215,7 @@ final class CameraModel: NSObject, ObservableObject {
         let f = UIGraphicsImageRendererFormat(); f.scale = 1
         let scene = UIGraphicsImageRenderer(size: size, format: f).image { c in Dusk.draw(in: c.cgContext, size: size) }
         let done = StampPainter.stamped(scene, lines: stamp.lines(at: at, place: place), stamp: stamp)
-        if let jpeg = done.jpegData(compressionQuality: 0.93) { AutoUpload.photoTaken(jpeg, at: at) }
+        if let jpeg = done.jpegData(compressionQuality: 0.93) { AutoUpload.photoTaken(jpeg, at: at, note: stamp.note) }
         DispatchQueue.main.async { self.lastThumb = done; self.lastIsVideo = false; self.busy = false }
     }
 
@@ -232,8 +232,8 @@ final class CameraModel: NSObject, ObservableObject {
         guard let dest = CGImageDestinationCreateWithData(out as CFMutableData, UTType.jpeg.identifier as CFString, 1, nil) else { throw Problem.photo }
         CGImageDestinationAddImage(dest, cg, meta as CFDictionary)
         guard CGImageDestinationFinalize(dest) else { throw Problem.photo }
-        AutoUpload.photoTaken(out as Data, at: at)
-        Library.save(photo: out as Data) { ok in if !ok { DispatchQueue.main.async { self.problem = "Allow QuantiCam to add to Photos in Settings." } } }
+        AutoUpload.photoTaken(out as Data, at: at, note: stamp.note)
+        Library.save(photo: out as Data, name: AutoUpload.name(at)) { ok in if !ok { DispatchQueue.main.async { self.problem = "Allow QuantiCam to add to Photos in Settings." } } }
         return done
     }
 
@@ -446,8 +446,10 @@ extension CameraModel: AVCaptureVideoDataOutputSampleBufferDelegate, AVCaptureAu
 
 /// Saves into the Photos library, asking only to add (QuantiCam never reads your library).
 enum Library {
-    static func save(photo data: Data, done: @escaping (Bool) -> Void) {
-        add({ PHAssetCreationRequest.forAsset().addResource(with: .photo, data: data, options: nil) }, done)
+    static func save(photo data: Data, name: String, done: @escaping (Bool) -> Void) {
+        // The name comes back when the photo is picked for upload later, so it is called the same in every folder.
+        let o = PHAssetResourceCreationOptions(); o.originalFilename = name
+        add({ PHAssetCreationRequest.forAsset().addResource(with: .photo, data: data, options: o) }, done)
     }
     static func save(video url: URL, done: @escaping (Bool) -> Void) {
         add({ PHAssetCreationRequest.forAsset().addResource(with: .video, fileURL: url, options: nil) }, done)

@@ -169,6 +169,29 @@ class UploadTest {
         assertEquals(listOf(photo(2)), Queue(f).all())
     }
 
+    @Test fun aListFromAnOlderVersionStillLoads() {
+        val f = File(tmp.root, "q.json").apply { writeText("""[{"uri":"content://p/1","name":"1.jpg","takenAt":1,"folder":"/f"}]""") }
+        assertEquals(listOf(photo(1)), Queue(f).all())
+    }
+
+    @Test fun photosSentByHandGoEvenWhenTheRestAreHeldBack() {
+        val f = File(tmp.root, "q.json"); val q = Queue(f); (1..3).forEach { q.add(photo(it)) }
+        // 2 is already waiting, so it isn't lined up twice; the same photo for another folder is.
+        q.addByHand(listOf(photo(2).copy(byHand = true), photo(3).copy(folder = "/g", byHand = true)))
+        assertEquals(listOf(1L to false, 3L to false, 2L to true, 3L to true), Queue(f).all().map { it.takenAt to it.byHand })
+        val s = Stub()
+        assertEquals(Pass.Done, q.send(s, { jpeg }, wanted = { it.byHand }))
+        assertEquals(listOf("2.jpg", "3.jpg"), s.got); assertEquals(listOf(photo(1), photo(3)), q.all())
+    }
+
+    @Test fun aNoteNamesTheFolder() {
+        val home = Folder("QuantiCam", "/QuantiCam")
+        assertEquals(Folder("12 Main St", "/QuantiCam/12 Main St"), home.forNote("  12 Main St. "))
+        assertEquals("/QuantiCam/Unit 4 B roof", home.forNote("Unit 4/B: roof?").path)
+        assertEquals("/Café Zoë", Folder("Dropbox", "").forNote("Café Zoë").path)
+        for (nothing in listOf("", "   ", "..", " / ", "?")) assertEquals(home, home.forNote(nothing))
+    }
+
     @Test fun everythingGoesOldestFirstAndDeletedPhotosAreSkipped() {
         val q = Queue(File(tmp.root, "q.json")); (1..3).forEach { q.add(photo(it)) }
         val s = Stub()

@@ -3,6 +3,8 @@ import SwiftUI
 /// The Auto-upload part of Settings. Signed out it is where to connect; signed in it shows the folder, Wi-Fi and what is waiting.
 struct UploadSection: View {
     @ObservedObject private var u = AutoUpload.shared
+    @ObservedObject private var prefs = Prefs.shared
+    @State private var choosing = false
     @State private var picking = false
     @State private var connecting = false
 
@@ -14,9 +16,16 @@ struct UploadSection: View {
                     ToggleRow(title: "Upload every photo", on: Binding(get: { u.on }, set: { u.turn($0) }), words: "To \(u.cloud.label), in the background", symbol: "icloud.and.arrow.up").accessibilityIdentifier("upload-on")
                     Hairline(inset: 50)
                     LinkRow(title: "Folder", words: u.place ?? "Choose a folder", symbol: "folder") { picking = true }
-                        .disabled(!u.on).opacity(u.on ? 1 : 0.4).accessibilityIdentifier("upload-folder")
+                        .accessibilityIdentifier("upload-folder")
                     Hairline(inset: 50)
-                    ToggleRow(title: "Wi-Fi only", on: Binding(get: { u.wifiOnly }, set: { u.setWifiOnly($0) }), words: u.wifiOnly ? "Photos wait until you're on Wi-Fi" : "Uses mobile data too", symbol: "wifi", enabled: u.on)
+                    if u.cloud == .dropbox {
+                        ToggleRow(title: "Folder for each note", on: $u.byNote, words: "Each job or site gets its own", symbol: "text.alignleft").accessibilityIdentifier("upload-by-note")
+                        Hairline(inset: 50)
+                    }
+                    LinkRow(title: "Upload photos", words: "Pick ones you took earlier", symbol: "photo.on.rectangle") { choosing = true }
+                        .accessibilityIdentifier("upload-photos")
+                    Hairline(inset: 50)
+                    ToggleRow(title: "Wi-Fi only", on: Binding(get: { u.wifiOnly }, set: { u.setWifiOnly($0) }), words: u.wifiOnly ? "Photos wait until you're on Wi-Fi" : "Uses mobile data too", symbol: "wifi")
                     Hairline(inset: 50)
                     HStack {
                         Text(who).font(.system(size: 13)).foregroundStyle(P.soft).lineLimit(1).truncationMode(.middle)
@@ -36,19 +45,23 @@ struct UploadSection: View {
             }
             status
         }
+        .sheet(isPresented: $choosing) { PhotoPicker { u.send($0) }.ignoresSafeArea() }
+        .alert(u.missed == 1 ? "1 photo couldn't be uploaded" : "\(u.missed) photos couldn't be uploaded", isPresented: Binding(get: { u.missed > 0 }, set: { if !$0 { u.missed = 0 } })) {
+            Button("OK") {}
+        } message: { Text("Photos didn't hand them over. If they're in iCloud, check your connection and pick them again.") }
         .sheet(isPresented: $picking) { FolderPicker(cloud: u.cloud).presentationDetents([.large]).presentationCornerRadius(26) }
         .sheet(isPresented: $connecting) { QuantiLinkConnect().presentationDetents([.large]).presentationCornerRadius(26) }
     }
 
     @ViewBuilder private var status: some View {
-        let words = u.account == nil ? u.problem ?? "Every photo you take also goes to a folder you pick, in the background." : u.on || u.problem != nil ? u.status.words : nil
+        let words = u.account == nil ? u.problem ?? "Every photo you take also goes to a folder you pick, in the background." : u.on || u.sentByHand || u.waiting > 0 || u.problem != nil ? u.status.words : nil
         if let words {
             HStack(spacing: 4) {
                 Text(words).font(.system(size: 13)).foregroundStyle(u.problem == nil ? P.soft : P.amber)
                     .frame(maxWidth: .infinity, alignment: .leading).accessibilityIdentifier("upload-status")
                 if u.signInNeeded {
                     TextAction(words: u.cloud == .quantiLink ? "Connect" : "Sign in") { if u.cloud == .quantiLink { connecting = true } else { u.startSignIn() } }
-                } else if u.on && u.canRetry {
+                } else if u.canRetry {
                     TextAction(words: "Try again") { u.retry() }
                 }
             }
@@ -66,29 +79,35 @@ private struct TextAction: View {
     }
 }
 
-/// One line on the camera: how uploads are going, and where the photos go. Pressing it opens Settings.
+/// One line on the camera: how uploads are going, and where the photos go. Pressing it opens Settings. When the photo just
+/// taken isn't going by itself, it offers to send it and shows where to.
 struct UploadLine: View {
     let settings: () -> Void
     @ObservedObject private var u = AutoUpload.shared
+    @ObservedObject private var prefs = Prefs.shared
 
     var body: some View {
-        if u.on && u.account != nil {
-            let s = u.status, trouble = s.kind == .trouble
+        if u.showing {
+            let s = u.status, trouble = s.kind == .trouble, offer = u.offersLast
             HStack(spacing: 7) {
                 Button(action: settings) {
                     HStack(spacing: 7) {
-                        Image(systemName: s.kind == .done ? "checkmark" : "icloud.and.arrow.up").font(.system(size: 12, weight: .semibold)).foregroundStyle(trouble ? P.amber : P.ink)
-                        Text(s.words).font(.system(size: 13, weight: .semibold)).foregroundStyle(trouble ? P.amber : P.ink)
-                            .lineLimit(trouble ? 2 : 1).multilineTextAlignment(.leading).layoutPriority(1).accessibilityIdentifier("upload-line-status")
-                        Spacer(minLength: 8)
-                        if !trouble && !u.canRetry {
-                            Text(u.place ?? "").font(.system(size: 13)).foregroundStyle(P.soft).lineLimit(1).truncationMode(.middle).accessibilityIdentifier("upload-line-where")
+                        Image(systemName: s.kind == .done && !offer ? "checkmark" : "icloud.and.arrow.up").font(.system(size: 12, weight: .semibold)).foregroundStyle(trouble ? P.amber : P.ink)
+                        if !offer {
+                            Text(s.words).font(.system(size: 13, weight: .semibold)).foregroundStyle(trouble ? P.amber : P.ink)
+                                .lineLimit(trouble ? 2 : 1).multilineTextAlignment(.leading).layoutPriority(1).accessibilityIdentifier("upload-line-status")
+                            Spacer(minLength: 8)
                         }
+                        if !trouble && !u.canRetry {
+                            Text(u.place ?? "").font(.system(size: 13)).foregroundStyle(P.soft).lineLimit(1).truncationMode(.head).accessibilityIdentifier("upload-line-where")
+                        }
+                        if offer { Spacer(minLength: 0) }
                     }
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain).accessibilityIdentifier("upload-line")
-                if u.signInNeeded { TextAction(words: "Fix", action: settings) } else if u.canRetry { TextAction(words: "Try again") { u.retry() } }
+                if offer { TextAction(words: "Upload last photo") { u.sendLast() }.accessibilityIdentifier("upload-line-last") }
+                else if u.signInNeeded { TextAction(words: "Fix", action: settings) } else if u.canRetry { TextAction(words: "Try again") { u.retry() } }
             }
             .padding(.horizontal, 6).frame(minHeight: 34).frame(maxWidth: 460).padding(.horizontal, 16).padding(.bottom, 4)
         }
@@ -312,7 +331,7 @@ struct QuantiLinkConnect: View {
 struct UploadBadge: View {
     @ObservedObject private var u = AutoUpload.shared
     var body: some View {
-        if u.on && (u.waiting > 0 || u.problem != nil) {
+        if u.account != nil && (u.waiting > 0 || u.problem != nil) {
             Image(systemName: "icloud.and.arrow.up").font(.system(size: 10, weight: .semibold)).foregroundStyle(u.problem == nil ? P.ink : P.amber)
                 .frame(width: 22, height: 22).background(Circle().fill(P.raised)).overlay(Circle().strokeBorder(P.hairline, lineWidth: 0.75))
                 .offset(x: 7, y: -7).allowsHitTesting(false)

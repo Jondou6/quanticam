@@ -13,6 +13,19 @@ struct Folder: Codable, Hashable {
     let name: String, path: String
     var shown: String
     init(name: String, path: String, shown: String? = nil) { self.name = name; self.path = path; self.shown = shown ?? path }
+
+    /// The folder inside this one for photos with `note` on them, or this one when there is no note.
+    func forNote(_ note: String) -> Folder {
+        guard let n = Self.name(from: note) else { return self }
+        return Folder(name: n, path: "\(path)/\(n)", shown: "\(shown)/\(n)")
+    }
+
+    /// A stamp's note as a folder name that Dropbox, Windows and Mac all accept, or nil if nothing of it is left.
+    static func name(from note: String) -> String? {
+        let bad = CharacterSet(charactersIn: "/\\:*?\"<>|").union(.controlCharacters).union(.whitespacesAndNewlines)
+        let n = note.components(separatedBy: bad).filter { !$0.isEmpty }.joined(separator: " ").trimmingCharacters(in: CharacterSet(charactersIn: ". "))
+        return n.isEmpty ? nil : n
+    }
 }
 
 /// Who is signed in, and where their photos go unless they pick another folder.

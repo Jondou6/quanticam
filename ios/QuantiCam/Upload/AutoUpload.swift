@@ -4,7 +4,7 @@ import Network
 import UIKit
 
 /// Auto-upload: when it is on, every photo also goes to a folder the person picked, on Dropbox or QuantiLink. Off until
-/// they sign in to one of them.
+/// they sign in to one of them. Signed in, they can also send photos by hand, whether it is on or off.
 ///
 /// Uploads run in a background URLSession, so iOS carries on sending after QuantiCam is closed and waits by itself for a
 /// connection. A failed upload never costs a photo: the copy stays queued, and the photo is in the Photos library anyway.
@@ -22,6 +22,14 @@ final class AutoUpload: NSObject, ObservableObject {
     /// The signed-in account's email, or nil when signed out.
     @Published private(set) var account: String? { didSet { d.set(account, forKey: "upload.account") } }
     @Published private(set) var folder: Folder? { didSet { d.set(try? JSONEncoder().encode(folder), forKey: "upload.folder") } }
+    /// Photos with a note on them go in a folder of that name inside `folder`. Dropbox only: QuantiLink's folders are ids.
+    @Published var byNote = false { didSet { d.set(byNote, forKey: "upload.byNote") } }
+    /// The photo just taken, while it hasn't been sent, for sending it by hand. Kept only until the app closes.
+    @Published private(set) var unsent: (jpeg: Data, at: Date)?
+    /// How many picked photos the Photos library couldn't hand over.
+    @Published var missed = 0
+    /// Something was sent by hand since the app opened, so the screens say how it went even while auto-upload is off.
+    @Published private(set) var sentByHand = false
     @Published private(set) var signingIn = false
     @Published private(set) var waiting = 0
     /// Something the person needs to know or fix, in words for the screen.
@@ -36,9 +44,17 @@ final class AutoUpload: NSObject, ObservableObject {
     /// Follows the connection, only to say why photos are waiting. iOS decides by itself when to send.
     private let connection = NWPathMonitor()
 
-    /// Where photos go, in full, such as "Dropbox / Jobs / 12 Main St".
+    /// Where a photo with `note` on it goes.
+    private func target(_ note: String) -> Folder? { byNote && cloud == .dropbox ? folder?.forNote(note) : folder }
+
+    /// Whether the camera has anything to say about uploads.
+    var showing: Bool { account != nil && (on || unsent != nil || sentByHand || waiting > 0 || problem != nil) }
+    /// True when the camera should offer to send the photo just taken.
+    var offersLast: Bool { unsent != nil && waiting == 0 && problem == nil }
+
+    /// Where photos go now, in full, such as "Dropbox / QuantiCam / 12 Main St".
     var place: String? {
-        folder.map { f in ([cloud.label] + f.shown.split(separator: "/").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }).joined(separator: " / ") }
+        target(Prefs.shared.stamp.note).map { f in ([cloud.label] + f.shown.split(separator: "/").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }).joined(separator: " / ") }
     }
 
     /// How uploads are going, in words for the camera and Settings.
@@ -96,9 +112,10 @@ final class AutoUpload: NSObject, ObservableObject {
         cloud = d.string(forKey: "upload.cloud").flatMap { Cloud(rawValue: $0) } ?? .dropbox
         on = d.bool(forKey: "upload.on"); wifiOnly = d.bool(forKey: "upload.wifiOnly"); account = d.string(forKey: "upload.account")
         folder = d.data(forKey: "upload.folder").flatMap { try? JSONDecoder().decode(Folder.self, from: $0) }
-        problem = d.string(forKey: "upload.problem"); waiting = queue.all().count
+        byNote = d.object(forKey: "upload.byNote") as? Bool ?? (cloud == .dropbox && folder?.name == "QuantiCam")
+        problem = d.string(forKey: "upload.problem"); waiting = ready().count
         doneToday = d.integer(forKey: "upload.doneToday"); lastDone = d.object(forKey: "upload.lastDone") as? Date
-        if demo { account = "jobs@example.com"; folder = Folder(name: "QuantiCam", path: "/QuantiCam"); on = true }
+        if demo { account = "jobs@example.com"; folder = Folder(name: "QuantiCam", path: "/QuantiCam"); on = true; byNote = true }
         session = URLSession(configuration: config, delegate: self, delegateQueue: .main)
         guard !demo else { return }
         connection.pathUpdateHandler = { [weak self] p in
@@ -110,9 +127,13 @@ final class AutoUpload: NSObject, ObservableObject {
 
     // MARK: Settings
 
-    func turn(_ v: Bool) { on = v; if v { opened() } else { stopSending() } }
+    /// Turning it off holds back photos still waiting, except ones sent by hand.
+    func turn(_ v: Bool) { on = v; waiting = ready().count; if v { opened() } else { stopSending { self.pump() } } }
     func setWifiOnly(_ v: Bool) { wifiOnly = v; stopSending { self.pump() } }
-    func choose(_ f: Folder) { folder = f }
+    /// The person walked to this very folder, so photos go right there until they ask for a folder for each note again.
+    func choose(_ f: Folder) { folder = f; byNote = false }
+    /// The photos that may go now.
+    private func ready() -> [Waiting] { queue.all().filter { on || $0.byHand == true } }
 
     // MARK: Sign-in
 
@@ -170,14 +191,14 @@ final class AutoUpload: NSObject, ObservableObject {
         // Photos left over from another account must not land in this one.
         if cloud != to || (account != nil && account != a.label) { stopSending(); queue.clear(); folder = nil }
         cloud = to; account = a.label
-        if folder == nil { folder = a.home }
+        if folder == nil { folder = a.home; byNote = to == .dropbox }
         problem = nil; turn(true)
     }
 
     /// Signs out and forgets what was waiting. The photos themselves stay in the Photos library.
     func signOut() {
         turn(false); queue.clear()
-        account = nil; folder = nil; wifiOnly = false; problem = nil; waiting = 0; tries = [:]; held = []
+        account = nil; folder = nil; byNote = false; sentByHand = false; wifiOnly = false; problem = nil; waiting = 0; tries = [:]; held = []
         stalled = false; doneToday = 0; lastDone = nil
         if cloud == .dropbox { Task { await dropbox.signOut() } } else {
             store.set("quantilink.key", nil); store.set("quantilink.server", nil)
@@ -187,16 +208,51 @@ final class AutoUpload: NSObject, ObservableObject {
 
     // MARK: Sending
 
-    /// Called with each finished photo. It is lined up even if Photos refused it, so it still exists somewhere.
-    nonisolated static func photoTaken(_ jpeg: Data, at: Date) { Task { @MainActor in await shared.lineUp(jpeg, at: at) } }
+    /// Called with each finished photo and the note that was on it. It is lined up even if Photos refused it, so it still
+    /// exists somewhere.
+    nonisolated static func photoTaken(_ jpeg: Data, at: Date, note: String) { Task { @MainActor in await shared.taken(jpeg, at: at, note: note) } }
 
-    private func lineUp(_ jpeg: Data, at: Date) async {
-        guard on, account != nil, let folder else { return }
-        let w = Waiting(name: "QuantiCam \(CameraModel.name.string(from: at)).jpg", takenAt: at, folder: folder.path), q = queue
+    private func taken(_ jpeg: Data, at: Date, note: String) async {
+        guard on, account != nil, let f = target(note) else { unsent = (jpeg, at); return }
+        unsent = nil
+        await lineUp(jpeg, Waiting(name: Self.name(at), takenAt: at, folder: f.path))
+    }
+
+    nonisolated static func name(_ at: Date) -> String { "QuantiCam \(CameraModel.name.string(from: at)).jpg" }
+
+    private func lineUp(_ jpeg: Data, _ w: Waiting) async {
+        let q = queue, who = account
         let task = UIApplication.shared.beginBackgroundTask(withName: "Line up a photo for upload")
+        defer { UIApplication.shared.endBackgroundTask(task) }
         let ok = await Task.detached { (try? q.add(w, jpeg: jpeg)) != nil }.value
-        if ok { waiting = queue.all().count; pump() } else { problem = "A photo couldn't be lined up for upload. It's in your Photos library." }
-        UIApplication.shared.endBackgroundTask(task)
+        // Signing out meanwhile calls it off.
+        guard account == who else { q.remove(w); return }
+        if ok { waiting = ready().count; pump() } else { problem = "A photo couldn't be lined up for upload. It's in your Photos library." }
+    }
+
+    /// Sends the photo just taken to where photos go now.
+    func sendLast() {
+        guard account != nil, let p = unsent, let f = target(Prefs.shared.stamp.note) else { return }
+        unsent = nil; sentByHand = true
+        Task { await lineUp(p.jpeg, Waiting(name: Self.name(p.at), takenAt: p.at, folder: f.path, byHand: true)) }
+    }
+
+    /// Sends photos the person picked to where photos go now. iOS's picker hands over only those, one at a time, so
+    /// QuantiCam still can't look through the Photos library.
+    func send(_ picked: [NSItemProvider]) {
+        guard let who = account, !picked.isEmpty, let f = target(Prefs.shared.stamp.note) else { return }
+        sentByHand = true; missed = 0
+        let bg = UIApplication.shared.beginBackgroundTask(withName: "Line up picked photos")
+        Task {
+            var lost = 0
+            for p in picked {
+                let got = await PickedPhoto.load(p)
+                guard account == who else { break }
+                if let got { await lineUp(got.data, Waiting(name: got.name, takenAt: got.takenAt, folder: f.path, byHand: true)) } else { lost += 1 }
+            }
+            missed = lost
+            UIApplication.shared.endBackgroundTask(bg)
+        }
     }
 
     /// The app came to the front (or was woken): give everything another try right away.
@@ -212,7 +268,7 @@ final class AutoUpload: NSObject, ObservableObject {
 
     /// Hands every waiting photo that isn't already on its way to iOS.
     private func pump() {
-        guard on, account != nil else { return }
+        guard account != nil else { return }
         if pumping { pumpAgain = true; return }
         pumping = true
         let bg = UIApplication.shared.beginBackgroundTask(withName: "Start uploads")
@@ -220,11 +276,11 @@ final class AutoUpload: NSObject, ObservableObject {
             repeat {
                 pumpAgain = false
                 let going = Set(await session.allTasks.filter { $0.state == .running || $0.state == .suspended }.compactMap(\.taskDescription))
-                for w in queue.all() where !going.contains(w.id) && !held.contains(w.id) {
+                for w in ready() where !going.contains(w.id) && !held.contains(w.id) {
                     guard FileManager.default.fileExists(atPath: queue.photo(w).path) else { queue.remove(w); continue }
                     do {
                         var r = try await service.uploadRequest(folder: w.folder, name: w.name, takenAt: w.takenAt)
-                        guard on else { break }
+                        guard account != nil, on || w.byHand == true else { break }
                         r.allowsCellularAccess = !wifiOnly
                         let t = session.uploadTask(with: r, fromFile: queue.photo(w))
                         t.taskDescription = w.id
@@ -235,7 +291,7 @@ final class AutoUpload: NSObject, ObservableObject {
                         break
                     }
                 }
-                waiting = queue.all().count
+                waiting = ready().count
             } while pumpAgain
             pumping = false
             UIApplication.shared.endBackgroundTask(bg)
@@ -250,7 +306,7 @@ final class AutoUpload: NSObject, ObservableObject {
         if error == nil && status == 200 {
             queue.remove(w); tries[id] = nil; stalled = false
             doneToday = (lastDone.map(Calendar.current.isDateInToday) ?? false) ? doneToday + 1 : 1; lastDone = Date()
-            waiting = queue.all().count
+            waiting = ready().count
             if held.isEmpty { problem = nil }
             return
         }

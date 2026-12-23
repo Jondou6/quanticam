@@ -152,7 +152,7 @@ fun CameraScreen(engine: CameraEngine, turn: Float, micAllowed: Boolean, askMic:
                 }
             }
         }
-        SettingsSheet(settings, askLocation, onClose = { settings = false; engine.bind() })
+        SettingsSheet(settings, askLocation, photos = engine::photos, onClose = { settings = false; engine.bind() })
     }
 }
 
@@ -256,7 +256,7 @@ private fun Problem(text: String?, modifier: Modifier, clear: () -> Unit) {
 }
 
 /** A small picture of a photo or a video's first frame. Works on Android 8.1 and later. */
-private fun thumbnail(ctx: Context, uri: Uri, video: Boolean): Bitmap? = try {
+internal fun thumbnail(ctx: Context, uri: Uri, video: Boolean): Bitmap? = try {
     if (video) MediaMetadataRetriever().run { try { setDataSource(ctx, uri); getFrameAtTime(0)?.let { Bitmap.createScaledBitmap(it, 240, 240 * it.height / it.width.coerceAtLeast(1), true) } } finally { release() } }
     else {
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
